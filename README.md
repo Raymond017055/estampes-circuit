@@ -24,9 +24,10 @@ A third-party [Estampes](https://github.com/Curium-3391/Estampes) module that ke
 
 ## Build
 
-The CircuitJS1 code is not in this repository. Build it from its own source at the commit below (the one the tests used), then copy it in with `build.mjs`. These commands were not re-run from a clean clone.
+The CircuitJS1 code is not in this repository. Build it from its own source at the commit the tests used, then copy it in with `build.mjs`. You need git and Node.js 22.
 
 ```sh
+git clone https://github.com/Raymond017055/estampes-circuit.git
 git clone https://github.com/pfalstad/circuitjs1.git
 cd circuitjs1 && git checkout 8ac55f22a03606579b822b3dccd4dc10de1ddc5b
 cd ts && npm install && npm run build     # makes ts/dist
@@ -37,7 +38,25 @@ cp estampes-circuit/module.json build/circuit/
 
 `build/circuit` then has `module.json` and `ui/` (`index.html`, `glue.js`, `circuitjs.js`, `circuitjs.css`), about 1.2 MB, under the 1,500,000-byte limit. Only the CSS is changed: the icon font and the menu image are put inline as `data:` URLs.
 
-To install it, pack and sign that folder with the Estampes author tool (`node scripts/estampes-module.js pack ...`) and add it through the Store. See the Estampes module documentation.
+## Install on your own Estampes server
+
+There is no signed release yet, so sign the build with your own key and trust that key on your server. Run this in the same folder, with an [Estampes](https://github.com/Curium-3391/Estampes) checkout next to it (`git clone`, then `npm ci` inside it). Set `ESTAMPES_STORAGE_DIR` to your server's storage folder.
+
+```sh
+E=Estampes/scripts/estampes-module.js
+export ESTAMPES_STORAGE_DIR=/path/to/your/estampes/storage
+node $E keygen mykey keys                 # keys/mykey.private.pem: keep it private, never commit it
+node $E pack build/circuit/module.json --out circuit.estpkg.json --key keys/mykey.private.pem --key-id mykey \
+  --file ui/index.html=build/circuit/ui/index.html --file ui/glue.js=build/circuit/ui/glue.js \
+  --file ui/circuitjs.js=build/circuit/ui/circuitjs.js --file ui/circuitjs.css=build/circuit/ui/circuitjs.css
+node $E trust mykey keys/mykey.public.pem "My local build" io.github.raymond017055
+node $E copy circuit.estpkg.json          # into the server's inbox
+node $E inbox                             # should list: ok io.github.raymond017055.circuit 0.1.5 signed by My local build
+```
+
+Then, with the server running, open the Estampes Store: install the circuit simulator, approve the plan on the server with `node $E approve <planId>` (the Store shows the command), then enable it and approve again. After that, ask the assistant to create a circuit and open the panel `view-circuit-panel`.
+
+**Checked from a clean start (2026-12-15):** in a new empty folder, with Node 22 and a fresh clone of Estampes `d23a798`, the build commands gave files byte-for-byte equal to the tested 0.1.5; the install commands put it in the inbox, install and enable passed, and `create_circuit` and `models.get` worked. The Store steps were done with the same calls the Store makes, not by pressing its buttons, and the panel was not opened in that run (it was checked on the five hosts below).
 
 ## Tests
 
