@@ -1,0 +1,486 @@
+{
+  "schema": "estampes.module/2",
+  "id": "io.github.raymond017055.circuit",
+  "name": "Circuit simulator",
+  "nameI18n": {
+    "zh-TW": "電路模擬器"
+  },
+  "description": "Keeps circuits as module data and shows them in CircuitJS1 (an unmodified build, GPL-2.0) inside a sandboxed frame. The person edits and runs the circuit in the view; the assistant reads it, and the last simulator report, with models.get. An empty nodes list in the report means there are no labelled nodes, the circuit was edited and not simulated since, or the simulator stopped on an error.",
+  "version": "0.1.5",
+  "publisher": {
+    "name": "Raymond017055",
+    "url": "https://github.com/Raymond017055"
+  },
+  "license": "GPL-2.0",
+  "category": "electronics",
+  "coreCompatibility": ">=0.20.1 <1.0.0",
+  "runtime": {
+    "kind": "declarative",
+    "entry": "none",
+    "abi": 1
+  },
+  "permissions": [
+    "module.storage.write",
+    "ui.sandboxed-frame"
+  ],
+  "models": [
+    {
+      "id": "circuit",
+      "dataVersion": 1,
+      "maxBytes": 32768,
+      "maxInstances": 32,
+      "schema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "format",
+          "text"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "circuitjs-xml",
+              "circuitjs-text"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000
+          },
+          "report": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "basedOnRevision",
+              "running",
+              "time",
+              "nodes"
+            ],
+            "properties": {
+              "basedOnRevision": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1000000000
+              },
+              "running": {
+                "type": "boolean"
+              },
+              "time": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1000000
+              },
+              "nodes": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "name",
+                    "volts"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 24
+                    },
+                    "volts": {
+                      "type": "number",
+                      "minimum": -1000000,
+                      "maximum": 1000000
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "create_circuit",
+      "title": "Create a circuit",
+      "description": "Store a new circuit (CircuitJS1 XML as exportCircuit returns it, or the older text format). Returns the new instance id. The simulator view, when it exists, loads it from there.",
+      "target": "none",
+      "needs": [
+        "module.storage.write"
+      ],
+      "writes": [
+        "circuit"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "format",
+          "text"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "circuitjs-xml",
+              "circuitjs-text"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000
+          }
+        }
+      },
+      "models": [
+        {
+          "ref": "$c",
+          "model": "circuit",
+          "value": {
+            "title": {
+              "$param": "title"
+            },
+            "format": {
+              "$param": "format"
+            },
+            "text": {
+              "$param": "text"
+            }
+          }
+        }
+      ],
+      "examples": [
+        {
+          "description": "A voltage divider in the older text format",
+          "params": {
+            "title": "Voltage divider",
+            "format": "circuitjs-text",
+            "text": "$ 1 0.000005 10 50 5 50 5e-11\nv 176 336 176 176 0 0 40 10 0 0 0.5\nr 176 176 336 176 0 1000\nr 336 176 336 336 0 1000\nw 176 336 336 336 0\n"
+          }
+        }
+      ],
+      "profile": {
+        "whenToUse": "The user wants a circuit kept so it can be simulated, shown and discussed later.",
+        "whenNotToUse": "Just answering a question about a circuit without keeping it.",
+        "cost": {
+          "latency": "instant"
+        },
+        "reliability": {
+          "kind": "exact",
+          "note": "Stores the text as given; it does not check that the circuit is valid CircuitJS1."
+        }
+      }
+    },
+    {
+      "id": "save_circuit",
+      "title": "Replace a circuit",
+      "description": "Replace the stored circuit text and title, given the revision you read with models.get. Clears the last simulator report, because it described the old circuit. A stale revision is a conflict: read again and retry.",
+      "target": "none",
+      "needs": [
+        "module.storage.write"
+      ],
+      "writes": [
+        "circuit"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "revision",
+          "title",
+          "format",
+          "text"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^md:[0-9a-f]{12}$",
+            "maxLength": 15
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "circuitjs-xml",
+              "circuitjs-text"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000
+          }
+        }
+      },
+      "models": [
+        {
+          "id": {
+            "$param": "id"
+          },
+          "model": "circuit",
+          "expectedRevision": {
+            "$param": "revision"
+          },
+          "value": {
+            "title": {
+              "$param": "title"
+            },
+            "format": {
+              "$param": "format"
+            },
+            "text": {
+              "$param": "text"
+            }
+          }
+        }
+      ],
+      "examples": [
+        {
+          "description": "Shape of an update (the install self-test does not look the instance up)",
+          "params": {
+            "id": "md:000000000000",
+            "revision": 1,
+            "title": "x",
+            "format": "circuitjs-text",
+            "text": "$ 1 0.000005 10 50 5 50 5e-11\n"
+          }
+        }
+      ],
+      "profile": {
+        "whenToUse": "Change a stored circuit: the assistant rewrites the whole circuit text.",
+        "cost": {
+          "latency": "instant"
+        },
+        "reliability": {
+          "kind": "exact",
+          "note": "Replaces the whole text; it cannot edit one component. Read the instance first to get its revision."
+        }
+      }
+    },
+    {
+      "id": "report_state",
+      "title": "Record what the simulator shows",
+      "description": "Called by the simulator view only: keeps the circuit as the simulator holds it (after the person edited it) with whether it runs, the simulated time and up to 16 labelled node voltages, against the revision the view last read. Not for the assistant.",
+      "target": "none",
+      "needs": [
+        "module.storage.write"
+      ],
+      "writes": [
+        "circuit"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "revision",
+          "data"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^md:[0-9a-f]{12}$",
+            "maxLength": 15
+          },
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000000000
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "title",
+              "format",
+              "text",
+              "report"
+            ],
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              },
+              "format": {
+                "type": "string",
+                "enum": [
+                  "circuitjs-xml",
+                  "circuitjs-text"
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 20000
+              },
+              "report": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "basedOnRevision",
+                  "running",
+                  "time",
+                  "nodes"
+                ],
+                "properties": {
+                  "basedOnRevision": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000000
+                  },
+                  "running": {
+                    "type": "boolean"
+                  },
+                  "time": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1000000
+                  },
+                  "nodes": {
+                    "type": "array",
+                    "maxItems": 16,
+                    "items": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "name",
+                        "volts"
+                      ],
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 24
+                        },
+                        "volts": {
+                          "type": "number",
+                          "minimum": -1000000,
+                          "maximum": 1000000
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "models": [
+        {
+          "id": {
+            "$param": "id"
+          },
+          "model": "circuit",
+          "expectedRevision": {
+            "$param": "revision"
+          },
+          "value": {
+            "$param": "data"
+          }
+        }
+      ],
+      "examples": [
+        {
+          "description": "Shape of a report (the install self-test does not look the instance up)",
+          "params": {
+            "id": "md:000000000000",
+            "revision": 1,
+            "data": {
+              "title": "x",
+              "format": "circuitjs-text",
+              "text": "$ 1 0.000005 10 50 5 50 5e-11\n",
+              "report": {
+                "basedOnRevision": 1,
+                "running": true,
+                "time": 0.5,
+                "nodes": [
+                  {
+                    "name": "out",
+                    "volts": 2.5
+                  }
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "profile": {
+        "whenToUse": "Only the simulator view calls this: when the person edits the circuit, and at most every 30 s while it runs.",
+        "whenNotToUse": "Never from the assistant: read the report with models.get instead.",
+        "cost": {
+          "latency": "instant"
+        },
+        "reliability": {
+          "kind": "exact",
+          "note": "Stores what the simulator reported; values are only as fresh as the last report. After an edit while stopped, or when the simulator stopped on an error, nodes is empty until the simulation runs again."
+        }
+      }
+    }
+  ],
+  "views": [
+    {
+      "id": "circuit-panel",
+      "title": "Circuit",
+      "reads": [
+        "circuit"
+      ],
+      "actions": [
+        "save_circuit",
+        "report_state"
+      ],
+      "renderer": {
+        "type": "sandboxed-web",
+        "schema": "estampes.renderer.sandboxed-web/1",
+        "payload": {
+          "entry": "ui/index.html",
+          "assets": [
+            "ui/glue.js",
+            "ui/circuitjs.js",
+            "ui/circuitjs.css"
+          ],
+          "shims": [
+            "memory-storage",
+            "no-service-worker"
+          ],
+          "state": {
+            "model": "circuit",
+            "report": {
+              "action": "report_state",
+              "path": "",
+              "param": "data",
+              "minIntervalMs": 2000
+            }
+          }
+        }
+      }
+    }
+  ]
+}

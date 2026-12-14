@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Circuit simulator</title>
+<link rel="stylesheet" href="circuitjs.css">
+<style>
+#est-note{position:fixed;left:8px;bottom:8px;z-index:20000;max-width:70%;padding:4px 8px;border-radius:4px;font:12px system-ui,sans-serif;background:#fff8d6;color:#333;border:1px solid #d9c46a;display:none}
+#est-note[data-kind="error"]{background:#fde7e7;border-color:#d98a8a}
+</style>
+</head>
+<body>
+<div id="est-note" role="status"></div>
+<!-- glue.js runs first: it sets window.oncircuitjsloaded before the simulator (a deferred module script) starts. -->
+<script src="glue.js"></script>
+<script type="module" src="circuitjs.js"></script>
+</body>
+</html>
