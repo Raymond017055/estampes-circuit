@@ -83,7 +83,7 @@ Module 0.1.5 on Estampes `d23a798`, RC circuit above (2026-12-12):
 
 On every host the voltages stayed within 0.0001 V of 5·(1 − e^(−t/RC)) at the reported time, and an edit made while stopped stored no voltages. Details are on [#220](https://github.com/Curium-3391/Estampes/issues/220).
 
-Version 0.1.6 was checked in a local Estampes only, not yet on these hosts: no blocked requests on open and reload, icons shown, and an RC edit kept after a reload.
+Version 0.1.6 was not run through this full test on these hosts. On ChatGPT web it loaded and sent reports, with an experimental Estampes build. In an unchanged local Estampes: no blocked requests on open and reload, icons shown, and an RC edit kept after a reload.
 
 ## Known limitations
 
