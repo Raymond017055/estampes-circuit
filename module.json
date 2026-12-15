@@ -6,7 +6,7 @@
     "zh-TW": "電路模擬器"
   },
   "description": "Keeps circuits as module data and shows them in CircuitJS1 (an unmodified build, GPL-2.0) inside a sandboxed frame. The person edits and runs the circuit in the view; the assistant reads it, and the last simulator report, with models.get. An empty nodes list in the report means there are no labelled nodes, the circuit was edited and not simulated since, or the simulator stopped on an error.",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "publisher": {
     "name": "Raymond017055",
     "url": "https://github.com/Raymond017055"
@@ -461,11 +461,6 @@
         "schema": "estampes.renderer.sandboxed-web/1",
         "payload": {
           "entry": "ui/index.html",
-          "assets": [
-            "ui/glue.js",
-            "ui/circuitjs.js",
-            "ui/circuitjs.css"
-          ],
           "shims": [
             "memory-storage",
             "no-service-worker"
