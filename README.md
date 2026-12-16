@@ -25,22 +25,39 @@ A third-party [Estampes](https://github.com/Curium-3391/Estampes) module that ke
 
 ## Install
 
-No build needed. Run this where your Estampes server runs (Linux or WSL), in the Estampes folder. Set `ESTAMPES_STORAGE_DIR` to the server's storage folder.
+No build needed. Your Estampes must be running.
+
+1. Download these two files from the [0.1.6 release](https://github.com/Raymond017055/estampes-circuit/releases/tag/v0.1.6):
+   - `io.github.raymond017055.circuit-0.1.6.estpkg.json` (the module)
+   - `raymond017055.public.pem` (the key to check it with)
+2. Open a terminal in the folder with the two files and run the commands below.
+3. Open the Estampes Store and install the circuit simulator. The Store shows an `approve` command; run it, then press Confirm. Enable the module the same way.
+4. Ask the assistant to create a circuit and open the panel `view-circuit-panel`.
+
+### Docker (Windows, macOS, Linux)
+
+The same commands work in PowerShell and in a macOS or Linux terminal:
 
 ```sh
-export ESTAMPES_STORAGE_DIR=/path/to/your/estampes/storage
-R=https://github.com/Raymond017055/estampes-circuit/releases/download/v0.1.6
-curl -LO $R/io.github.raymond017055.circuit-0.1.6.estpkg.json
-curl -LO $R/raymond017055.public.pem
-node scripts/estampes-module.js trust raymond017055 raymond017055.public.pem "Raymond017055" io.github.raymond017055
+docker cp io.github.raymond017055.circuit-0.1.6.estpkg.json estampes:/data/modules/inbox/
+docker cp raymond017055.public.pem estampes:/data/
+docker exec estampes node scripts/estampes-module.js trust raymond017055 /data/raymond017055.public.pem Raymond017055 io.github.raymond017055
+```
+
+`estampes` is the container name that Estampes' `compose.yaml` sets. If yours is different, `docker ps` shows it. To check the result, run `docker exec estampes node scripts/estampes-module.js inbox`; it should say `ok   io.github.raymond017055.circuit 0.1.6 signed by Raymond017055`.
+
+### Without Docker (Linux, WSL)
+
+In the Estampes folder, with the two files in it and `ESTAMPES_STORAGE_DIR` set to the server's storage folder:
+
+```sh
+node scripts/estampes-module.js trust raymond017055 raymond017055.public.pem Raymond017055 io.github.raymond017055
 node scripts/estampes-module.js copy io.github.raymond017055.circuit-0.1.6.estpkg.json
 ```
 
-Then open the Estampes Store: install the circuit simulator, approve the plan on the server with the command the Store shows, then enable it and approve again. After that, ask the assistant to create a circuit and open the panel `view-circuit-panel`.
+**Checked (2026-12-16):** in new containers of the official images `0.20.1` and `edge` (85bd075), and on a new server without Docker: install, enable, create and read a circuit, and open the panel. The Docker runs were on Linux (WSL2), not yet from Windows PowerShell or on a Mac. The Store steps were done with the same calls the Store makes, not by pressing its buttons.
 
-Estampes' own `fetch` and `source` commands do not accept `estampes.module/2` packages yet, so this uses `copy`. With Docker the two files must first be put where the container can read them; that was not tested.
-
-**Checked (2026-12-16):** on a fresh storage folder, the signed package was trusted, copied, installed and enabled, a circuit was created and read back, and the panel opened. The Store steps were done with the same calls the Store makes, not by pressing its buttons.
+On Estampes 0.20.1 the toolbar icons of the panel are blank. That is fixed after 0.20.1, so use `edge` or a newer release.
 
 ## Build from source
 
