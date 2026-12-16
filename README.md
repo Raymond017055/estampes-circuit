@@ -4,7 +4,7 @@
 
 A third-party [Estampes](https://github.com/Curium-3391/Estampes) module that keeps circuits as module data and shows them in an unmodified build of [CircuitJS1](https://github.com/pfalstad/circuitjs1) inside a sandboxed panel. The person draws, edits and runs the circuit in the panel; the assistant reads the circuit and the last simulator report, and can create or change circuits.
 
-> **Status: not released.** This is the source only. There is no signed package or release yet. The module is going through MVP qualification on [Curium-3391/Estampes#220](https://github.com/Curium-3391/Estampes/issues/220), and the module UI API of Estampes is not final.
+> **Status: pre-release.** The module is going through MVP qualification on [Curium-3391/Estampes#220](https://github.com/Curium-3391/Estampes/issues/220), and the module UI API of Estampes is not final.
 
 | | |
 | --- | --- |
@@ -23,7 +23,28 @@ A third-party [Estampes](https://github.com/Curium-3391/Estampes) module that ke
 - `ui-src/offline.js` answers what CircuitJS1 asks for at startup and cannot get in a panel without network: its translated texts (the panel is in English), its list of examples and its side panel and About frames. Nothing is sent, and the sandbox is unchanged. "Import From Dropbox" and "Export As Link" are hidden because they cannot work there.
 - An empty `nodes` list in the report means there are no labelled nodes, the circuit was edited and not simulated since, or the simulator stopped on an error. It never carries voltages of an older circuit.
 
-## Build
+## Install
+
+No build needed. Run this where your Estampes server runs (Linux or WSL), in the Estampes folder. Set `ESTAMPES_STORAGE_DIR` to the server's storage folder.
+
+```sh
+export ESTAMPES_STORAGE_DIR=/path/to/your/estampes/storage
+R=https://github.com/Raymond017055/estampes-circuit/releases/download/v0.1.6
+curl -LO $R/io.github.raymond017055.circuit-0.1.6.estpkg.json
+curl -LO $R/raymond017055.public.pem
+node scripts/estampes-module.js trust raymond017055 raymond017055.public.pem "Raymond017055" io.github.raymond017055
+node scripts/estampes-module.js copy io.github.raymond017055.circuit-0.1.6.estpkg.json
+```
+
+Then open the Estampes Store: install the circuit simulator, approve the plan on the server with the command the Store shows, then enable it and approve again. After that, ask the assistant to create a circuit and open the panel `view-circuit-panel`.
+
+Estampes' own `fetch` and `source` commands do not accept `estampes.module/2` packages yet, so this uses `copy`. With Docker the two files must first be put where the container can read them; that was not tested.
+
+**Checked (2026-12-16):** on a fresh storage folder, the signed package was trusted, copied, installed and enabled, a circuit was created and read back, and the panel opened. The Store steps were done with the same calls the Store makes, not by pressing its buttons.
+
+## Build from source
+
+Only needed to change the module or to check the package.
 
 The CircuitJS1 code is not in this repository. Build it from its own source at the commit the tests used, then copy it in with `build.mjs`. You need git and Node.js 22.
 
@@ -39,9 +60,9 @@ cp estampes-circuit/module.json build/circuit/
 
 `build/circuit` then has `module.json` and `ui/index.html`, one page of about 1.2 MB with the scripts and styles inside it, under the 1,500,000-byte limit. It is one file because Estampes fetches the files of a view one part at a time. The CircuitJS1 script is copied unchanged; in its CSS the icon font and the menu image are put inline as `data:` URLs.
 
-## Install on your own Estampes server
+### Sign your own build
 
-There is no signed release yet, so sign the build with your own key and trust that key on your server. Run this in the same folder, with an [Estampes](https://github.com/Curium-3391/Estampes) checkout next to it (`git clone`, then `npm ci` inside it). Set `ESTAMPES_STORAGE_DIR` to your server's storage folder.
+Only if you changed the module. Run this in the same folder, with an Estampes checkout next to it (`git clone`, then `npm ci` inside it).
 
 ```sh
 E=Estampes/scripts/estampes-module.js
@@ -53,8 +74,6 @@ node $E trust mykey keys/mykey.public.pem "My local build" io.github.raymond0170
 node $E copy circuit.estpkg.json          # into the server's inbox
 node $E inbox                             # should list: ok io.github.raymond017055.circuit 0.1.6 signed by My local build
 ```
-
-Then, with the server running, open the Estampes Store: install the circuit simulator, approve the plan on the server with `node $E approve <planId>` (the Store shows the command), then enable it and approve again. After that, ask the assistant to create a circuit and open the panel `view-circuit-panel`.
 
 **Checked from a clean start (2026-12-15, version 0.1.5, which had four `ui/` files):** in a new empty folder, with Node 22 and a fresh clone of Estampes `d23a798`, the build commands gave files byte-for-byte equal to the tested 0.1.5; the install commands put it in the inbox, install and enable passed, and `create_circuit` and `models.get` worked. The Store steps were done with the same calls the Store makes, not by pressing its buttons, and the panel was not opened in that run (it was checked on the five hosts below).
 
