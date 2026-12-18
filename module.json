@@ -112,7 +112,7 @@
     {
       "id": "create_circuit",
       "title": "Create a circuit",
-      "description": "Store a new circuit (CircuitJS1 XML as exportCircuit returns it, or the older text format). Returns the new instance id. The simulator view, when it exists, loads it from there.",
+      "description": "Store a new circuit (CircuitJS1 XML as exportCircuit returns it, or the older text format). Returns the new instance id. It is only simulated in the panel: open it with manage_surface_panels {action: \"open\", module: \"io.github.raymond017055.circuit\", panel: \"view-circuit-panel\"}, then read the voltages with models.get once the report has them.",
       "target": "none",
       "needs": [
         "module.storage.write"
@@ -190,7 +190,7 @@
     {
       "id": "save_circuit",
       "title": "Replace a circuit",
-      "description": "Replace the stored circuit text and title, given the revision you read with models.get. Clears the last simulator report, because it described the old circuit. A stale revision is a conflict: read again and retry.",
+      "description": "Replace the stored circuit text and title, given the revision you read with models.get. Clears the last simulator report, because it described the old circuit. New voltages come only from the panel (open it with manage_surface_panels as for create_circuit). A stale revision is a conflict: read again and retry.",
       "target": "none",
       "needs": [
         "module.storage.write"
