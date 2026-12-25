@@ -172,5 +172,52 @@ test("Stop by the person: the simulator stays stopped", () => {
   h.check(); h.frame(); assert.equal(h.sim.running, false); assert.deepEqual(volts(h), [5]);
 });
 
+// `stop`: what happened to the simulator between loading and the baseline half a second later.
+const loadedAnd = (stop, report) => { const h = setup(); const d = rec("A"); if (!report) delete d.report; h.handlers.init({ revision: 1, data: d }); h.frame(true, 5); stop(h.sim); h.sim.onupdate?.(h.sim); h.flush(); for (let i = 0; i < 5; i++) { h.frame(); h.check(); } return h; };
+
+test("an error right after loading: reported once, without voltages", () => {
+  const h = loadedAnd((sim) => { sim.error = true; sim.running = false; }, false);
+  assert.equal(h.reports.length, 1); assert.equal(h.reports[0].text, "A"); assert.equal(h.reports[0].report.running, false); assert.deepEqual(volts(h), []);
+});
+
+test("an error right after loading a circuit that already has a report: nothing is stored again", () => {
+  assert.equal(loadedAnd((sim) => { sim.error = true; sim.running = false; }, true).reports.length, 0);
+});
+
+test("loaded while the person has it stopped: loading alone is still not reported, and it stays stopped", () => {
+  const h = loadedAnd((sim) => { sim.running = false; }, false);
+  assert.equal(h.reports.length, 0); assert.equal(h.sim.running, false);
+});
+
+const without = (text) => { const d = rec(text); delete d.report; return d; };
+const newCircuit = () => { const h = setup(); h.handlers.init({ revision: 1, data: without("A") }); h.frame(true, 5); h.flush(); return h; };
+
+test("a new circuit: first report with voltages after about 5 s, then every 30 s", () => {
+  const h = newCircuit();
+  h.check(); assert.equal(h.reports.length, 0);
+  h.check(); assert.equal(h.reports.length, 1); assert.deepEqual(volts(h), [5]);
+  h.handlers.changed({ revision: 2, own: true, data: h.reports[0] });
+  drift(h, 9); assert.equal(h.reports.length, 1);
+  drift(h, 1); assert.equal(h.reports.length, 2);
+});
+
+test("a circuit that already has a report: opening it does not store a report early", () => {
+  const h = started();
+  drift(h, 9); assert.equal(h.reports.length, 0);
+  drift(h, 1); assert.equal(h.reports.length, 1);
+});
+
+test("a new circuit that has not been calculated after 5 s: the first report waits for the voltages", () => {
+  const h = setup(); h.handlers.init({ revision: 1, data: without("A") }); h.flush();
+  h.check(); h.check(); h.check(); assert.equal(h.reports.length, 0);
+  h.frame(true, 5); h.check(); assert.equal(h.reports.length, 1); assert.deepEqual(volts(h), [5]);
+});
+
+test("the assistant replaces the circuit (which clears the report): the new one is reported early too", () => {
+  const h = started(); h.reports.length = 0;
+  h.handlers.changed({ revision: 2, own: false, data: without("B") }); h.frame(true, 7); h.flush();
+  h.check(); h.check(); assert.equal(h.reports.length, 1); assert.equal(h.reports[0].text, "B"); assert.equal(h.reports[0].report.basedOnRevision, 2); assert.deepEqual(volts(h), [7]);
+});
+
 for (const [s, n] of results) console.log(s, n);
 process.exit(results.some(([s]) => s === "FAIL") ? 1 : 0);
