@@ -9,6 +9,7 @@
   var MAX_NODES = 16;          // the model's limit for `report.nodes`
   var CHECK_MS = 3000;         // how often the frame looks for an edit
   var RUNNING_REPORT_MS = 30000; // while running and unedited, refresh the report at most this often
+  var FIRST_REPORT_MS = 5000;  // a circuit without a report gets its first one after this long, because an assistant is likely waiting for it
 
   var sim = null;              // the CircuitJS1 API, once it has started
   var hasInit = false;
@@ -17,6 +18,7 @@
   var lastKey = null;          // export + running at the last load or report
   var lastRunning = null;      // whether it ran at the last load or report
   var lastReportAt = 0;
+  var firstReport = false;     // the loaded circuit has no report yet
   var loading = false;
   var reported = [];           // texts of the last few reports, newest last (see the `own` check in "changed")
   var REPORTED_KEEP = 4;
@@ -48,6 +50,7 @@
       return;
     }
     loading = true;
+    firstReport = !data.report;
     try {
       sim.importCircuit(data.text, false);
     } catch (e) {
@@ -62,6 +65,9 @@
       loading = false;
       try { lastKey = keyOf(); } catch (e) { lastKey = null; }
       lastRunning = !!sim.isRunning();
+      // An error may stop the simulator before this baseline is taken (a reversed polarized capacitor does). It would then look
+      // unchanged for good, and a circuit without a report would never get one.
+      if (!lastRunning && !(record && record.report) && stoppedOnError()) lastKey = null;
       analyzed = false;
       lastReportAt = Date.now();
     }, 500);
@@ -121,7 +127,7 @@
     // A change that needs no analysis (a display option) made while running is stored with the next 30 s report, or at Stop.
     var edited = key !== lastKey && (!running || analyzed || running !== lastRunning);
     var current = voltagesCurrent(text, running);
-    var refresh = (running && now - lastReportAt >= RUNNING_REPORT_MS) || (voltagesLeftOut && current);
+    var refresh = (running && now - lastReportAt >= (firstReport && current ? FIRST_REPORT_MS : RUNNING_REPORT_MS)) || (voltagesLeftOut && current);
     if (!edited && !refresh) return;
     if (text.length > MAX_TEXT) {
       note("This circuit is " + text.length + " characters; Estampes keeps at most " + MAX_TEXT + ", so this change is not saved.", "error");
@@ -139,6 +145,7 @@
       report: { basedOnRevision: revision, running: running, time: time, nodes: current ? nodes() : [] }
     });
     voltagesLeftOut = !current;
+    firstReport = false;
     if (reported[reported.length - 1] !== text) {
       reported.push(text);
       if (reported.length > REPORTED_KEEP) reported.shift();

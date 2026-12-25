@@ -5,15 +5,15 @@
   "nameI18n": {
     "zh-TW": "電路模擬器"
   },
-  "description": "Keeps circuits as module data and shows them in CircuitJS1 (an unmodified build, GPL-2.0) inside a sandboxed frame. The person edits and runs the circuit in the view; the assistant reads it, and the last simulator report, with models.get. An empty nodes list in the report means there are no labelled nodes, the circuit was edited and not simulated since, or the simulator stopped on an error.",
-  "version": "0.1.6",
+  "description": "Keeps circuits as module data and shows them in CircuitJS1 (an unmodified build, GPL-2.0) inside a sandboxed frame. The person edits and runs the circuit in the view; the assistant reads it, and the last simulator report, with read_module_data. An empty nodes list means no labelled nodes, an edit not simulated yet, or a simulator error.",
+  "version": "0.1.7",
   "publisher": {
     "name": "Raymond017055",
     "url": "https://github.com/Raymond017055"
   },
   "license": "GPL-2.0",
   "category": "electronics",
-  "coreCompatibility": ">=0.20.1 <1.0.0",
+  "coreCompatibility": ">=0.21.0 <1.0.0",
   "runtime": {
     "kind": "declarative",
     "entry": "none",
@@ -28,7 +28,7 @@
       "id": "circuit",
       "dataVersion": 1,
       "maxBytes": 32768,
-      "maxInstances": 32,
+      "maxInstances": 64,
       "schema": {
         "type": "object",
         "additionalProperties": false,
@@ -112,7 +112,7 @@
     {
       "id": "create_circuit",
       "title": "Create a circuit",
-      "description": "Store a new circuit (CircuitJS1 XML as exportCircuit returns it, or the older text format). Returns the new instance id. It is only simulated in the panel: open it with manage_surface_panels {action: \"open\", module: \"io.github.raymond017055.circuit\", panel: \"view-circuit-panel\"}, then read the voltages with models.get once the report has them. Only labelled nodes (LabeledNodeElm) get voltages.",
+      "description": "Store a new circuit (CircuitJS1 XML or the older text format). It is simulated only in the panel: open it with manage_surface_panels {action: \"open\", module: \"io.github.raymond017055.circuit\", panel: \"view-circuit-panel\"}. Voltages come about 10 s after it opens: wait 15 s, then read this id with read_module_data (models.get can close the panel). Only labelled nodes (LabeledNodeElm) get voltages.",
       "target": "none",
       "needs": [
         "module.storage.write"
@@ -168,11 +168,11 @@
       ],
       "examples": [
         {
-          "description": "A voltage divider in the older text format",
+          "description": "A voltage divider in the older text format; the 207 line labels the node OUT, so its voltage is reported",
           "params": {
             "title": "Voltage divider",
             "format": "circuitjs-text",
-            "text": "$ 1 0.000005 10 50 5 50 5e-11\nv 176 336 176 176 0 0 40 10 0 0 0.5\nr 176 176 336 176 0 1000\nr 336 176 336 336 0 1000\nw 176 336 336 336 0\n"
+            "text": "$ 1 0.000005 10 50 5 50 5e-11\nv 176 336 176 176 0 0 40 10 0 0 0.5\nr 176 176 336 176 0 1000\nr 336 176 336 336 0 1000\nw 176 336 336 336 0\n207 336 176 416 176 4 OUT\n"
           }
         },
         {
@@ -200,14 +200,184 @@
         },
         "reliability": {
           "kind": "exact",
-          "note": "Stores the text as given; it does not check that the circuit is valid CircuitJS1."
+          "note": "Stores the text as given; it does not check that the circuit is valid CircuitJS1, and the simulator may give voltages for a wrong circuit (two sources in parallel) without a warning. No report means the panel has not reported on this circuit yet: open the panel, or wait and read again."
+        }
+      }
+    },
+    {
+      "id": "create_rc_lowpass",
+      "title": "Create an RC low-pass",
+      "description": "Store a new RC low-pass circuit: a 5 V DC source, the resistor and the capacitor, labelled OUT. Also returns the circuit text, as a step of a flow. It is simulated only in the panel: open it with manage_surface_panels {action: \"open\", module: \"io.github.raymond017055.circuit\", panel: \"view-circuit-panel\"}, wait 15 s, then read this id with read_module_data (models.get can close the panel).",
+      "target": "none",
+      "needs": [
+        "module.storage.write"
+      ],
+      "writes": [
+        "circuit"
+      ],
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "ohms",
+          "farads"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "ohms": {
+            "type": "number",
+            "description": "Resistance in ohms.",
+            "minimum": 0.001,
+            "maximum": 1000000000
+          },
+          "farads": {
+            "type": "number",
+            "description": "Capacitance in farads (100 uF is 0.0001).",
+            "minimum": 1e-15,
+            "maximum": 1000
+          }
+        }
+      },
+      "models": [
+        {
+          "ref": "$c",
+          "model": "circuit",
+          "value": {
+            "title": {
+              "$param": "title"
+            },
+            "format": "circuitjs-text",
+            "text": {
+              "$concat": [
+                "$ 1 ",
+                {
+                  "$calc": "min(r*c/1000, 0.0001)",
+                  "with": {
+                    "r": {
+                      "$param": "ohms"
+                    },
+                    "c": {
+                      "$param": "farads"
+                    }
+                  }
+                },
+                " 50 50 5 50 ",
+                {
+                  "$calc": "min(r*c/1000, 0.0001)/100000",
+                  "with": {
+                    "r": {
+                      "$param": "ohms"
+                    },
+                    "c": {
+                      "$param": "farads"
+                    }
+                  }
+                },
+                "\nv 176 336 176 176 0 0 40 5 0 0 0.5\nr 176 176 336 176 0 ",
+                {
+                  "$param": "ohms"
+                },
+                "\nc 336 176 336 336 0 ",
+                {
+                  "$param": "farads"
+                },
+                " 0 0\nw 176 336 336 336 0\n207 336 176 416 176 4 OUT\n"
+              ]
+            }
+          }
+        }
+      ],
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "format",
+          "text"
+        ],
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "circuitjs-text"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 20000
+          }
+        }
+      },
+      "data": {
+        "format": "circuitjs-text",
+        "text": {
+          "$concat": [
+            "$ 1 ",
+            {
+              "$calc": "min(r*c/1000, 0.0001)",
+              "with": {
+                "r": {
+                  "$param": "ohms"
+                },
+                "c": {
+                  "$param": "farads"
+                }
+              }
+            },
+            " 50 50 5 50 ",
+            {
+              "$calc": "min(r*c/1000, 0.0001)/100000",
+              "with": {
+                "r": {
+                  "$param": "ohms"
+                },
+                "c": {
+                  "$param": "farads"
+                }
+              }
+            },
+            "\nv 176 336 176 176 0 0 40 5 0 0 0.5\nr 176 176 336 176 0 ",
+            {
+              "$param": "ohms"
+            },
+            "\nc 336 176 336 336 0 ",
+            {
+              "$param": "farads"
+            },
+            " 0 0\nw 176 336 336 336 0\n207 336 176 416 176 4 OUT\n"
+          ]
+        }
+      },
+      "examples": [
+        {
+          "description": "10 kOhm and 100 uF (time constant 1 s)",
+          "params": {
+            "title": "RC",
+            "ohms": 10000,
+            "farads": 0.0001
+          }
+        }
+      ],
+      "profile": {
+        "whenToUse": "Build an RC low-pass from given or calculated values, also as a step of a flow.",
+        "whenNotToUse": "Any other circuit: use create_circuit.",
+        "cost": {
+          "latency": "instant"
+        },
+        "reliability": {
+          "kind": "exact",
+          "note": "Fills a fixed netlist with the two values; the time step is a thousandth of the time constant, at most 0.1 ms. Every call stores a new circuit, also when a flow runs the step again with changed input."
         }
       }
     },
     {
       "id": "save_circuit",
       "title": "Replace a circuit",
-      "description": "Replace the stored circuit text and title, given the revision you read with models.get. Clears the last simulator report, because it described the old circuit. New voltages come only from the panel (open it with manage_surface_panels as for create_circuit). A stale revision is a conflict: read again and retry.",
+      "description": "Replace the stored circuit text and title, given the revision you read with read_module_data. Clears the last report. New voltages come only from the panel: open it with manage_surface_panels {action: \"open\", module: \"io.github.raymond017055.circuit\", panel: \"view-circuit-panel\"}, wait 15 s, then read this id with read_module_data. A stale revision is a conflict: read again and retry.",
       "target": "none",
       "needs": [
         "module.storage.write"
@@ -451,8 +621,8 @@
         }
       ],
       "profile": {
-        "whenToUse": "Only the simulator view calls this: when the person edits the circuit, and at most every 30 s while it runs.",
-        "whenNotToUse": "Never from the assistant: read the report with models.get instead.",
+        "whenToUse": "Only the simulator view calls this: when the person edits the circuit, once about 5 s after a new circuit starts running, and then at most every 30 s.",
+        "whenNotToUse": "Never from the assistant: read the report with read_module_data instead.",
         "cost": {
           "latency": "instant"
         },
