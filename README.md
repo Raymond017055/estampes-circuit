@@ -2,14 +2,14 @@
 
 電路模擬器：給 [Estampes](https://github.com/Curium-3391/Estampes) 用的第三方 MOD，在對話裡的面板中執行 [CircuitJS1](https://github.com/pfalstad/circuitjs1)。
 
-A third-party [Estampes](https://github.com/Curium-3391/Estampes) module that keeps circuits as module data and shows them in an unmodified build of [CircuitJS1](https://github.com/pfalstad/circuitjs1) inside a sandboxed panel. The person draws, edits and runs the circuit in the panel; the assistant reads the circuit and the last simulator report, and can create or change circuits.
+A third-party [Estampes](https://github.com/Curium-3391/Estampes) module that keeps circuits as module data and shows them in [CircuitJS1](https://github.com/pfalstad/circuitjs1), built without its KiCad and SPICE export, inside a sandboxed panel. The person draws, edits and runs the circuit in the panel; the assistant reads the circuit and the last simulator report, and can create or change circuits.
 
 > **Status: pre-release.** The module is going through MVP qualification on [Curium-3391/Estampes#220](https://github.com/Curium-3391/Estampes/issues/220), and the module UI API of Estampes is not final.
 
 | | |
 | --- | --- |
 | Module id | `io.github.raymond017055.circuit` |
-| Version | 0.1.7 |
+| Version | 0.1.8 |
 | Schema | `estampes.module/2`, one `sandboxed-web` view |
 | Permissions | `module.storage.write`, `ui.sandboxed-frame` |
 | Network | none (the frame loads nothing from a URL) |
@@ -19,8 +19,9 @@ A third-party [Estampes](https://github.com/Curium-3391/Estampes) module that ke
 
 - A model `circuit` stores `title`, the circuit `text` (CircuitJS1 XML or the older text format, up to 20,000 characters) and a small `report` from the simulator (running, time, labelled node voltages). Up to 64 circuits are kept.
 - Capabilities: `create_circuit`, `create_rc_lowpass` (an RC low-pass from a resistance and a capacitance), `save_circuit` (store a new version) and a view `view-circuit-panel`.
-- `ui-src/glue.js` connects CircuitJS1 to the Estampes view channel (`estampes.ui/1`). It loads the stored circuit into the simulator, stores the person's edits, sends the first report of a new circuit after about 5 s of running, and then refreshes it about every 30 s.
+- `ui-src/glue.js` connects CircuitJS1 to the Estampes view channel (`estampes.ui/1`). It loads the stored circuit into the simulator, stores the circuit again once the person has edited it (until then the stored text stays as it was written, also a line the simulator cannot read), sends the first report of a new circuit after about 5 s of running, and then refreshes it about every 30 s.
 - `ui-src/offline.js` answers what CircuitJS1 asks for at startup and cannot get in a panel without network: its translated texts (the panel is in English), its list of examples and its side panel and About frames. Nothing is sent, and the sandbox is unchanged. "Import From Dropbox" and "Export As Link" are hidden because they cannot work there.
+- `module.config.mjs` (by izbrad) builds CircuitJS1 as one script and leaves out its KiCad, SPICE and ZIP export, with their menu commands: with them the panel is over the size Estampes allows. Nothing else in CircuitJS1 is changed.
 - An empty `nodes` list in the report means there are no labelled nodes, the circuit was edited and not simulated since, or the simulator stopped on an error. It never carries voltages of an older circuit.
 
 ### In a flow
@@ -31,8 +32,8 @@ A third-party [Estampes](https://github.com/Curium-3391/Estampes) module that ke
 
 No build needed. Your Estampes must be running.
 
-1. Download these two files from the [0.1.7 release](https://github.com/Raymond017055/estampes-circuit/releases/tag/v0.1.7):
-   - `io.github.raymond017055.circuit-0.1.7.estpkg.json` (the module)
+1. Download these two files from the [0.1.8 release](https://github.com/Raymond017055/estampes-circuit/releases/tag/v0.1.8):
+   - `io.github.raymond017055.circuit-0.1.8.estpkg.json` (the module)
    - `raymond017055.public.pem` (the key to check it with)
 2. Open a terminal in the folder with the two files and run the commands below.
 3. Open the Estampes Store and install the circuit simulator. The Store shows an `approve` command; run it, then press Confirm. Enable the module the same way.
@@ -43,12 +44,12 @@ No build needed. Your Estampes must be running.
 The same commands work in PowerShell and in a macOS or Linux terminal:
 
 ```sh
-docker cp io.github.raymond017055.circuit-0.1.7.estpkg.json estampes:/data/modules/inbox/
+docker cp io.github.raymond017055.circuit-0.1.8.estpkg.json estampes:/data/modules/inbox/
 docker cp raymond017055.public.pem estampes:/data/
 docker exec estampes node scripts/estampes-module.js trust raymond017055 /data/raymond017055.public.pem Raymond017055 io.github.raymond017055
 ```
 
-`estampes` is the container name that Estampes' `compose.yaml` sets. If yours is different, `docker ps` shows it. To check the result, run `docker exec estampes node scripts/estampes-module.js inbox`; it should say `ok   io.github.raymond017055.circuit 0.1.7 signed by Raymond017055`.
+`estampes` is the container name that Estampes' `compose.yaml` sets. If yours is different, `docker ps` shows it. To check the result, run `docker exec estampes node scripts/estampes-module.js inbox`; it should say `ok   io.github.raymond017055.circuit 0.1.8 signed by Raymond017055`.
 
 ### Without Docker (Linux, WSL)
 
@@ -56,12 +57,12 @@ In the Estampes folder, with the two files in it and `ESTAMPES_STORAGE_DIR` set 
 
 ```sh
 node scripts/estampes-module.js trust raymond017055 raymond017055.public.pem Raymond017055 io.github.raymond017055
-node scripts/estampes-module.js copy io.github.raymond017055.circuit-0.1.7.estpkg.json
+node scripts/estampes-module.js copy io.github.raymond017055.circuit-0.1.8.estpkg.json
 ```
 
 **Checked (2026-12-16, version 0.1.6):** in new containers of the official images `0.20.1` and `edge` (85bd075), and on a new server without Docker: install, enable, create and read a circuit, and open the panel. The Docker runs were on Linux (WSL2), not yet from Windows PowerShell or on a Mac. The Store steps were done with the same calls the Store makes, not by pressing its buttons.
 
-Version 0.1.7 needs Estampes 0.21.0 or newer. On 0.20.1, use module version 0.1.6 (there the toolbar icons of the panel are blank).
+Versions 0.1.7 and 0.1.8 need Estampes 0.21.0 or newer. On 0.20.1, use module version 0.1.6 (there the toolbar icons of the panel are blank).
 
 ## Build from source
 
@@ -72,14 +73,15 @@ The CircuitJS1 code is not in this repository. Build it from its own source at t
 ```sh
 git clone https://github.com/Raymond017055/estampes-circuit.git
 git clone https://github.com/pfalstad/circuitjs1.git
-cd circuitjs1 && git checkout 8ac55f22a03606579b822b3dccd4dc10de1ddc5b
-cd ts && npm install && npm run build     # makes ts/dist
+cd circuitjs1 && git checkout 3e80ff794acaaddbbf728dd38086cbb526b46f57
+cd ts && npm ci && cp ../../estampes-circuit/module.config.mjs .
+npx vite build --config module.config.mjs   # makes ts/dist
 cd ../..
 node estampes-circuit/build.mjs circuitjs1/ts/dist build/circuit
 cp estampes-circuit/module.json build/circuit/
 ```
 
-`build/circuit` then has `module.json` and `ui/index.html`, one page of about 1.2 MB with the scripts and styles inside it, under the 1,500,000-byte limit. It is one file because Estampes fetches the files of a view one part at a time. The CircuitJS1 script is copied unchanged; in its CSS the icon font and the menu image are put inline as `data:` URLs.
+`build/circuit` then has `module.json` and `ui/index.html`, one page of about 1.45 MB with the scripts and styles inside it, under the 1,500,000-byte limit. It is one file because Estampes fetches the files of a view one part at a time. `build.mjs` copies the CircuitJS1 script as it was built; in its CSS the icon font and the menu image are put inline as `data:` URLs.
 
 ### Sign your own build
 
@@ -93,16 +95,16 @@ node $E pack build/circuit/module.json --out circuit.estpkg.json --key keys/myke
   --file ui/index.html=build/circuit/ui/index.html
 node $E trust mykey keys/mykey.public.pem "My local build" io.github.raymond017055
 node $E copy circuit.estpkg.json          # into the server's inbox
-node $E inbox                             # should list: ok io.github.raymond017055.circuit 0.1.7 signed by My local build
+node $E inbox                             # should list: ok io.github.raymond017055.circuit 0.1.8 signed by My local build
 ```
 
 **Checked from a clean start (2026-12-15, version 0.1.5, which had four `ui/` files):** in a new empty folder, with Node 22 and a fresh clone of Estampes `d23a798`, the build commands gave files byte-for-byte equal to the tested 0.1.5; the install commands put it in the inbox, install and enable passed, and `create_circuit` and `models.get` worked. The Store steps were done with the same calls the Store makes, not by pressing its buttons, and the panel was not opened in that run (it was checked on the five hosts below).
 
 ## Tests
 
-- `node glue-guard-test.mjs` — 24 unit cases for `glue.js` with a fake channel and a fake simulator (no Estampes, no browser).
+- `node glue-guard-test.mjs` — 32 unit cases for `glue.js` with a fake channel and a fake simulator (no Estampes, no browser).
 - `node offline-test.mjs` — 7 unit cases for `offline.js`.
-- `tools/composite-test.js` — load it in a page with the real simulator (`tools/glue-real-sim.mjs`) and run `await compositeTest()`. A unijunction oscillator must give a period of about 0.72 ms; without its internal VCCS it does not oscillate. CircuitJS1 logs `failed to create VCCSElm in CompositeElm` once at startup for a sample it throws away; that is harmless, and the panel says so instead.
+- `tools/composite-test.js` — load it in a page with the real simulator (`tools/glue-real-sim.mjs`) and run `await compositeTest()`. A unijunction oscillator must give a period of about 0.72 ms; without its internal VCCS it does not oscillate. CircuitJS1 before 5.1 logged `failed to create VCCSElm in CompositeElm` once at startup for a sample it threw away; that was harmless, and the panel said so instead.
 - `node scripts/estampes-module.js test <path>/module.json` — the Estampes author tool; the 6 examples pass.
 - `tools/glue-real-sim.mjs` — serves a build as a plain page with a fake channel, to try the real simulator by hand. Test only.
 - `tools/local-host.mjs`, `tools/live-host.mjs` — start a real Estampes server with the module installed and signed with a throwaway local key, for a local page or a real chat host behind a tunnel. Copy them into an Estampes checkout and run them from there (they use its `node_modules`). Test only. `live-host.mjs` requires an access key and never prints it.
@@ -127,14 +129,17 @@ Version 0.1.6 was not run through this full test on these hosts. On ChatGPT web 
 
 Version 0.1.7 (2026-12-25) was checked locally, in RiskChat with a scripted agent, on Estampes 0.22.0 in headless Chromium on Linux: 17 circuits (resistors, RC, RL, LC, AC, diode, zener, NPN, NMOS, CMOS, op amp, logic gates, transformer) gave voltages within 0.01 V or 0.5 % of the calculated values (the 60 Hz transformer was 0.018 V off, the change within one time step); two circuits that stop the simulator with an error were reported without voltages; an update from 0.1.6 kept all 32 stored circuits unchanged; `create_rc_lowpass` worked as a step of a flow, between a small test module that supplied the numbers and `create_circuit` (not tried by hand in the Flow view). It was also tried on ChatGPT (free plan, in a Chromium browser) with the official Estampes 0.22.0 image, through a temporary public address. In ten requests (RC, inverting and non-inverting amplifier, LED, a flow from the calculator to `create_rc_lowpass`, and changes to stored circuits) every circuit was wired correctly, the panel was opened without being asked, and every voltage it gave was right. It read the voltage in its first answer five times; the other five times it did not wait long enough, said there was no reading yet, and gave the right value when asked again. Not tried with 0.1.7: Claude, phones.
 
+Version 0.1.8 (2026-12-30) uses CircuitJS1 5.1.0ts (`3e80ff7`; 0.1.5 to 0.1.7 used `8ac55f2`), in which an op amp with its inputs swapped goes to a supply rail instead of giving the voltage of the correct circuit. It was checked locally only, in RiskChat with a scripted agent, on Estampes 0.22.0 in headless Chromium on Linux: 40 circuits gave voltages within 0.01 V or 0.5 % of the calculated values, or were stopped by the simulator with an error and reported without voltages (a 60 Hz transformer was 0.018 V off, the change within one time step); every one of them, and two more without a valid solution, kept its stored text. With clicks in the panel: Reset, Stop and more than 30 s of running kept the text, and an edit while stopped or running was stored. An update from 0.1.7 kept the stored circuit. Not tried with 0.1.8: ChatGPT, Claude, phones.
+
 ## Known limitations
 
 - The panel shows one circuit, normally the newest. If a second window creates a circuit at the same time, a panel can show that one instead; the first circuit then gets no report.
 - On ChatGPT, reading the report with `execute_module` / `models.get` can replace the open panel with an empty card, which ends the simulation. `read_module_data` shows no card.
 - The first voltages of a new circuit are stored about 5 to 10 s after the panel shows it, then about every 30 s, or when the simulation is stopped. `time` in the report is simulated time, which can be much shorter than the real time, so a slow circuit may still be settling. Right after Stop the `nodes` list can be empty for about 3 s; the voltages follow by themselves.
+- An element the simulator cannot read stays in the stored text but is not simulated, and the report does not say so. Once the person edits the circuit in the panel, the stored circuit is the simulator's, without that element.
 - A wrong circuit can still give voltages. CircuitJS1 shows no warning for, for example, a 5 V and a 10 V source in parallel (it gives 7.5 V), and the report has no error field.
 - Opening the panel takes about 25 calls to the server, one after another, so it depends on the connection. Estampes allows 120 requests a minute by default; several reloads within a minute can exceed that and fail with "Too many requests".
-- After the panel is reloaded, the simulated time starts again at 0, but a capacitor keeps its stored voltage. `report.time` is the time since the circuit was last loaded or reset.
+- After the panel is reloaded, the simulated time starts again at 0. A circuit nobody edited starts from the beginning; in one edited in the panel, a capacitor keeps its stored voltage. `report.time` is the time since the circuit was last loaded or reset.
 - A display option changed while the simulation runs is stored with the next report (about 30 s) or at Stop.
 - Circuits over 20,000 characters are not stored; the panel shows a note.
 

@@ -4,7 +4,7 @@ window.compositeTest = async function (api) {
   const s = api || window.CircuitJS1;
   const run = async (text, until) => {
     const log = [];
-    s.setSimRunning(false); s.importCircuit(text, false);
+    s.setSimRunning(false); await s.importCircuit(text, false);
     const old = s.ontimestep;
     s.ontimestep = () => { if (old) old(); const e = s.getElements().find((x) => x.getType() === "LabeledNodeElm"); if (e && s.getTime() <= until) log.push([s.getTime(), e.getVoltage(0)]); };
     s.setSimRunning(true);

@@ -1,5 +1,5 @@
 // What CircuitJS1 asks for at startup and cannot get in an Estampes panel. The frame has no network and no frames of its own (its CSP), and that stays so:
-// these requests are answered here instead of being sent and blocked. CircuitJS1 itself is not changed. Runs before CircuitJS1 starts.
+// these requests are answered here instead of being sent and blocked. Runs before CircuitJS1 starts.
 (function () {
   "use strict";
   // Its text files. An empty locale file means English, the language built into CircuitJS1; an empty list of examples means no Circuits menu.

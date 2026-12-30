@@ -219,5 +219,61 @@ test("the assistant replaces the circuit (which clears the report): the new one 
   h.check(); h.check(); assert.equal(h.reports.length, 1); assert.equal(h.reports[0].text, "B"); assert.equal(h.reports[0].report.basedOnRevision, 2); assert.deepEqual(volts(h), [7]);
 });
 
+// A circuit in the older text format: the export is another text, and an element the simulator cannot read is missing from it.
+const oldFormat = () => { const h = setup(), text = "$ 1\nr 1\nled 2"; h.sim.importCircuit = (t) => { h.imports.push(t); h.sim.text = t.startsWith("$") ? '<cir f="1">\n  <r x="1"/>\n  <c x="2" vd="0"/>\n</cir>' : t; };
+  h.handlers.init({ revision: 1, data: { title: "T", format: "circuitjs-text", text } }); h.frame(true, 5); h.flush(); return { h, text }; };
+const charge = (h, v) => { h.sim.text = h.sim.text.replace(/vd="[^"]*"/, `vd="${v}"`); h.frame(); };
+
+test("not edited: every report carries the stored text, also with changing state and at Stop", () => {
+  const { h, text } = oldFormat();
+  charge(h, 1); h.check(6000); charge(h, 2); h.check(31000); h.sim.running = false; h.frame(); h.check();
+  assert.equal(h.reports.length, 3);
+  for (const r of h.reports) { assert.equal(r.text, text); assert.equal(r.format, "circuitjs-text"); assert.equal(r.report.nodes.length, 1); }
+});
+
+test("not edited: Reset (which analyzes again) still keeps the stored text", () => {
+  const { h, text } = oldFormat();
+  charge(h, 1); h.frame(true); h.check(); assert.equal(h.reports.at(-1).text, text);
+});
+
+test("edited while running: the export is stored, from then on", () => {
+  const { h } = oldFormat();
+  h.check(6000); h.handlers.changed({ revision: 2, own: true, data: h.reports[0] });
+  h.sim.text = h.sim.text.replace('x="1"', 'x="9"'); h.frame(true); h.check();
+  assert.equal(h.reports.at(-1).text, h.sim.text); assert.equal(h.reports.at(-1).format, "circuitjs-xml");
+  charge(h, 3); h.check(31000); assert.equal(h.reports.at(-1).text, h.sim.text);
+});
+
+test("edited while stopped, and an option changed while running: the export is stored", () => {
+  const a = oldFormat().h; a.sim.running = false; a.frame(); a.check(); a.sim.text = a.sim.text.replace('x="1"', 'x="9"'); a.frame(); a.check();
+  assert.equal(a.reports.at(-1).text, a.sim.text);
+  const b = oldFormat().h; b.sim.text = b.sim.text.replace('f="1"', 'f="3"'); b.frame(); b.check(31000); assert.equal(b.reports.at(-1).text, b.sim.text);
+});
+
+test("an unknown state or value that changes counts as an edit", () => {
+  const { h } = oldFormat(); h.sim.text = h.sim.text.replace('<c x="2"', '<c x="2" iv="1"'); h.frame(); h.check(31000);
+  assert.equal(h.reports.at(-1).text, h.sim.text);
+});
+
+test("the assistant's new circuit is the stored text again after an edit", () => {
+  const { h, text } = oldFormat();
+  h.sim.text = h.sim.text.replace('x="1"', 'x="9"'); h.frame(true); h.check();
+  h.handlers.changed({ revision: 3, own: false, data: { title: "T", format: "circuitjs-text", text: text + "\nr 3" } }); h.frame(true); h.flush(); h.check(6000);
+  assert.equal(h.reports.at(-1).text, text + "\nr 3");
+});
+
+test("only a report stored by another window: not reloaded; the same text without a report: reloaded", () => {
+  const { h, text } = oldFormat(), d = { title: "T", format: "circuitjs-text", text };
+  h.handlers.changed({ revision: 2, own: false, data: { ...d, report: { basedOnRevision: 1, running: true, time: 1, nodes: [] } } }); assert.equal(h.imports.length, 1);
+  h.handlers.changed({ revision: 3, own: false, data: d }); assert.equal(h.imports.length, 2);
+});
+
+test("a circuit an importCircuit promise refuses: said in the panel, no unhandled rejection", () => {
+  const h = setup(); let refused = null; h.sim.importCircuit = () => ({ then(ok, bad) { refused = bad; } });
+  h.handlers.init({ revision: 1, data: without("A") }); assert.equal(typeof refused, "function"); refused(new Error("x"));
+  h.frame(true, 5); h.flush(); h.check(6000); h.check(31000); assert.equal(h.reports.length, 0); // no voltages of another circuit
+  h.sim.text = "drawn"; h.frame(true); h.check(); assert.equal(h.reports.at(-1).text, "drawn");
+});
+
 for (const [s, n] of results) console.log(s, n);
 process.exit(results.some(([s]) => s === "FAIL") ? 1 : 0);

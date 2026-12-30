@@ -20,6 +20,11 @@
   var lastReportAt = 0;
   var firstReport = false;     // the loaded circuit has no report yet
   var loading = false;
+  // Until the person changes the circuit, reports carry the stored text itself and not the simulator's export of it: the export
+  // leaves out every element the simulator could not read, and the assistant would lose the line it has to correct.
+  var loadedText = null;       // the stored text the simulator was loaded with
+  var baseline = null;         // withoutState() of the export right after that load
+  var changedHere = false;     // the circuit was changed in this frame since that load
   var reported = [];           // texts of the last few reports, newest last (see the `own` check in "changed")
   var REPORTED_KEEP = 4;
   // Node voltages are only those of the circuit the simulator last calculated. After an edit while it is stopped it still holds
@@ -43,6 +48,18 @@
     return sim.exportCircuit() + "|" + (sim.isRunning() ? "1" : "0");
   }
 
+  // What the simulation itself changes in an export (CircuitXMLSerializer's dumpXmlState): capacitor, inductor, transformer, transistor,
+  // MOSFET, JFET, op-amp and gate state, by XML element name. Anything else that differs counts as a change by the person. State of other
+  // elements (chips, relays, scopes) is not listed, so once it changes such a circuit is stored as the simulator holds it, as after an edit.
+  var STATE = { c: /^vd$/, pc: /^vd$/, l: /^i$/, T: /^c[01]$/, t: /^vB[EC]$/, f: /^v[GSD]$/, j: /^v[GSD]$/, a: /^vd$/,
+    And: /^o$/, Nand: /^o$/, Or: /^o$/, Nor: /^o$/, Xor: /^o$/, Xnor: /^o$/ };
+  function withoutState(text) {
+    return text.replace(/<([A-Za-z0-9]+)((?: [^\s=<>]+="[^"]*")+)/g, function (all, tag, attrs) {
+      var state = Object.prototype.hasOwnProperty.call(STATE, tag) ? STATE[tag] : null;
+      return state ? "<" + tag + attrs.replace(/ ([^\s=]+)="[^"]*"/g, function (one, name) { return state.test(name) ? "" : one; }) : all;
+    });
+  }
+
   function load(data) {
     if (!sim) return; // loaded once the simulator starts
     if (!data || typeof data.text !== "string") {
@@ -51,19 +68,29 @@
     }
     loading = true;
     firstReport = !data.report;
+    loadedText = data.text;
+    baseline = null;
+    changedHere = false;
+    // The simulator then holds another circuit: its voltages are not reported for the stored one, and only an edit is stored.
+    var failed = function (e) {
+      loadedText = null;
+      try { baseline = withoutState(sim.exportCircuit()); } catch (x) { /* counts as edited */ }
+      note("Could not load the stored circuit: " + (e && e.message ? e.message : e), "error");
+    };
+    note("");
     try {
-      sim.importCircuit(data.text, false);
+      var done = sim.importCircuit(data.text, false); // a promise since CircuitJS1 5.1
+      if (done && typeof done.then === "function") done.then(null, failed);
     } catch (e) {
       loading = false;
-      note("Could not load the stored circuit: " + (e && e.message ? e.message : e), "error");
+      failed(e);
       return;
     }
-    note("");
     // What the simulator holds right after loading is the baseline, so loading alone is not reported as an edit
     // (an old-format circuit comes back from exportCircuit as XML).
     setTimeout(function () {
       loading = false;
-      try { lastKey = keyOf(); } catch (e) { lastKey = null; }
+      try { lastKey = keyOf(); baseline = withoutState(sim.exportCircuit()); } catch (e) { lastKey = null; }
       lastRunning = !!sim.isRunning();
       // An error may stop the simulator before this baseline is taken (a reversed polarized capacitor does). It would then look
       // unchanged for good, and a circuit without a report would never get one.
@@ -129,7 +156,10 @@
     var current = voltagesCurrent(text, running);
     var refresh = (running && now - lastReportAt >= (firstReport && current ? FIRST_REPORT_MS : RUNNING_REPORT_MS)) || (voltagesLeftOut && current);
     if (!edited && !refresh) return;
-    if (text.length > MAX_TEXT) {
+    if (baseline === null || withoutState(text) !== baseline) changedHere = true;
+    if (!changedHere && loadedText === null) return;
+    var kept = changedHere ? text : loadedText;
+    if (kept.length > MAX_TEXT) {
       note("This circuit is " + text.length + " characters; Estampes keeps at most " + MAX_TEXT + ", so this change is not saved.", "error");
       lastKey = key;
       lastRunning = running;
@@ -140,14 +170,14 @@
     try { time = Math.max(0, Math.min(1000000, Number(sim.getTime()) || 0)); } catch (e) { time = 0; }
     estampes.report({
       title: record.title,
-      format: "circuitjs-xml",
-      text: text,
+      format: changedHere ? "circuitjs-xml" : record.format,
+      text: kept,
       report: { basedOnRevision: revision, running: running, time: time, nodes: current ? nodes() : [] }
     });
     voltagesLeftOut = !current;
     firstReport = false;
-    if (reported[reported.length - 1] !== text) {
-      reported.push(text);
+    if (reported[reported.length - 1] !== kept) {
+      reported.push(kept);
       if (reported.length > REPORTED_KEEP) reported.shift();
     }
     lastKey = key;
@@ -173,6 +203,8 @@
     if (m.own && record && reported.indexOf(record.text) !== -1) return;
     // Changed elsewhere (the assistant saved a new circuit): load it unless the simulator already shows the same text.
     if (!sim) return;
+    // Only a report was stored elsewhere (a second window showing the same circuit): the simulator already holds this text.
+    if (record && record.report && !changedHere && record.text === loadedText) return;
     var current = null;
     try { current = sim.exportCircuit(); } catch (e) { current = null; }
     if (!record || record.text !== current) load(record);
