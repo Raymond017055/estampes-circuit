@@ -341,5 +341,48 @@ test("every report says when it was made, and only a running one says it is rene
   h.sim.running = false; h.frame(); h.check(); assert.match(last(h).asOf, /^1970-01-01T00:17:\d\dZ, last report, not live$/);
 });
 
+// One time step per value, 1 ms apart, starting after `from` seconds.
+const steps = (h, values, from = 0) => values.forEach((v, i) => { h.sim.getTime = () => from + (i + 1) / 1000; h.frame(false, v); });
+const node = (h) => ({ ...last(h).nodes[0] });
+const sine = (n, peak) => Array.from({ length: n }, (_, i) => peak * Math.sin(i / 3));
+const begun = () => { const h = setup(); h.handlers.init({ revision: 1, data: text("A") }); h.flush(); return h; };
+
+test("lowest and highest voltage: the start counts for min and max, not for recentMin and recentMax", () => {
+  const h = begun(); steps(h, [0, 11.6, 8, ...Array(997).fill(10)]); h.check(6000);
+  assert.deepEqual(node(h), { name: "OUT", volts: 10, min: 0, max: 11.6, recentMin: 10, recentMax: 10 });
+});
+
+test("the recent range covers the last half to three quarters of the steps, whatever their number", () => {
+  for (let n = 129; n < 1200; n += 1) {
+    const h = begun(); steps(h, Array.from({ length: n }, (_, i) => i)); h.check(6000); const r = node(h), part = (n - r.recentMin) / n;
+    assert.ok(part >= 0.5 && part <= 0.76, n + ": " + part); assert.equal(r.recentMax, n - 1); assert.equal(r.min, 0);
+  }
+});
+
+test("too few steps to leave out the start: no recent range", () => {
+  const h = begun(); steps(h, sine(100, 5)); h.check(6000); assert.deepEqual(Object.keys(node(h)), ["name", "volts", "min", "max"]);
+});
+
+test("an edit, a reset and another circuit each start the ranges over", () => {
+  const h = begun(); steps(h, sine(500, 50));
+  h.sim.text = "B"; h.frame(true, 1); steps(h, sine(500, 2), 1); h.check(); assert.ok(node(h).max <= 2 && node(h).min >= -2);
+  steps(h, sine(500, 40), 2); steps(h, sine(500, 3)); h.check(31000); assert.ok(node(h).max <= 3 && node(h).recentMax <= 3); // the time went back
+  steps(h, sine(500, 40), 1); h.handlers.changed({ revision: 9, own: false, data: text("C") }); h.flush(); h.frame(true, 1); steps(h, sine(500, 4)); h.check(6000);
+  assert.ok(node(h).max <= 4 && node(h).max > 3.9);
+});
+
+test("stopped by the person: the ranges stay; edited while stopped: no voltages and no ranges of the old circuit", () => {
+  const h = begun(); steps(h, sine(500, 5)); h.sim.running = false; h.frame(); h.check(); assert.ok(node(h).max > 4.9);
+  h.sim.text = "B"; h.frame(); h.check(); assert.deepEqual(last(h).nodes, []);
+});
+
+test("values that are not finite or out of the model's limits", () => {
+  const h = begun(); steps(h, [1, NaN, 1e9, Infinity, -1e9, 2]); h.check(6000); assert.deepEqual(node(h), { name: "OUT", volts: 2, min: -1000000, max: 1000000 });
+});
+
+test("a failure while tracking does not stop the simulation or the report", () => {
+  const h = begun(); steps(h, [1, 2]); h.sim.getTime = () => { throw new Error("x"); }; h.frame(false, 3); h.check(6000); assert.deepEqual(node(h), { name: "OUT", volts: 3 });
+});
+
 for (const [s, n] of results) console.log(s, n);
 process.exit(results.some(([s]) => s === "FAIL") ? 1 : 0);

@@ -6,7 +6,7 @@
     "zh-TW": "電路模擬器"
   },
   "description": "Keeps circuits as module data and shows them in CircuitJS1 (GPL-2.0, built without its KiCad and SPICE export) inside a sandboxed frame. The person edits and runs the circuit in the view; the assistant reads it, and the last report (not live, see asOf), with read_module_data. An empty nodes list means no labelled nodes, an edit not simulated yet, or a simulator error (see stopReason).",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "publisher": {
     "name": "Raymond017055",
     "url": "https://github.com/Raymond017055"
@@ -94,11 +94,11 @@
                       "minLength": 1,
                       "maxLength": 24
                     },
-                    "volts": {
-                      "type": "number",
-                      "minimum": -1000000,
-                      "maximum": 1000000
-                    }
+                    "volts": { "type": "number", "minimum": -1000000, "maximum": 1000000, "description": "At `time` only: one moment of a changing voltage." },
+                    "min": { "type": "number", "minimum": -1000000, "maximum": 1000000, "description": "Lowest since the circuit was loaded, changed or reset." },
+                    "max": { "type": "number", "minimum": -1000000, "maximum": 1000000, "description": "Highest since then, so with the start: an overshoot shows here." },
+                    "recentMin": { "type": "number", "minimum": -1000000, "maximum": 1000000, "description": "Lowest without the start, over about the last half of that time: for a settled amplitude or ripple." },
+                    "recentMax": { "type": "number", "minimum": -1000000, "maximum": 1000000, "description": "Highest over the same time." }
                   }
                 }
               },
@@ -143,7 +143,7 @@
         "電路",
         "模擬"
       ],
-      "description": "Store a new circuit (CircuitJS1 XML or text format). Simulated only in the panel: manage_surface_panels {action: \"open\", module: \"io.github.raymond017055.circuit\", panel: \"view-circuit-panel\", models: {circuit: \"ID\"}} with this id, or it can show another circuit. Wait 15 s, then read this id with read_module_data (models.get can close the panel). Only labelled nodes (LabeledNodeElm) get voltages.",
+      "description": "Store a new circuit (CircuitJS1 XML or text). Simulated only in the panel: manage_surface_panels {action: \"open\", module: \"io.github.raymond017055.circuit\", panel: \"view-circuit-panel\", models: {circuit: \"ID\"}} with this id, or it can show another circuit. Wait 15 s, then read_module_data on this id (models.get can close the panel). Only labelled nodes (LabeledNodeElm) get volts, min and max.",
       "target": "none",
       "needs": [
         "module.storage.write"
@@ -529,7 +529,7 @@
     {
       "id": "report_state",
       "title": "Record what the simulator shows",
-      "description": "Called by the simulator view only: keeps the circuit as the simulator holds it (after the person edited it) with whether it runs, the simulated time and up to 16 labelled node voltages, against the revision the view last read. Not for the assistant.",
+      "description": "Called by the simulator view only: keeps the circuit as the simulator holds it (after the person edited it) with whether it runs, the simulated time and up to 16 labelled node voltages with their lowest and highest values, against the revision the view last read. Not for the assistant.",
       "target": "none",
       "needs": [
         "module.storage.write"
@@ -622,11 +622,11 @@
                           "minLength": 1,
                           "maxLength": 24
                         },
-                        "volts": {
-                          "type": "number",
-                          "minimum": -1000000,
-                          "maximum": 1000000
-                        }
+                        "volts": { "type": "number", "minimum": -1000000, "maximum": 1000000, "description": "At `time` only: one moment of a changing voltage." },
+                        "min": { "type": "number", "minimum": -1000000, "maximum": 1000000, "description": "Lowest since the circuit was loaded, changed or reset." },
+                        "max": { "type": "number", "minimum": -1000000, "maximum": 1000000, "description": "Highest since then, so with the start: an overshoot shows here." },
+                        "recentMin": { "type": "number", "minimum": -1000000, "maximum": 1000000, "description": "Lowest without the start, over about the last half of that time: for a settled amplitude or ripple." },
+                        "recentMax": { "type": "number", "minimum": -1000000, "maximum": 1000000, "description": "Highest over the same time." }
                       }
                     }
                   },

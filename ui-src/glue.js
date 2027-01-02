@@ -38,6 +38,12 @@
   // edit. CircuitJS1 analyzes the circuit again after an edit and not for such a change, which tells the two apart.
   var analyzed = false;        // analyzed since the last load or report
 
+  // Lowest and highest voltage of each labelled node since the circuit was loaded, changed or reset, one sample per time step.
+  // `cur` starts over each time the number of steps has doubled and `prev` keeps the part before it, so the two together leave out
+  // the start: they cover between the last half and the last three quarters of that time.
+  var range = null;            // { time, steps, turn, nodes: [{ name, el, all, cur, prev }] }
+  var RANGE_FIRST = 64;        // steps before `cur` starts over for the first time
+
   // After an error CircuitJS1 stays stopped, also when another circuit is loaded: without a restart the corrected circuit would never run.
   var errorStop = false;       // stopped by an error, not by the person
   var resume = false;          // start the circuit just loaded, because an error had stopped the one before
@@ -162,22 +168,65 @@
 
   function round(v) { return Math.round(v * 10000) / 10000; }
 
-  function nodes() {
-    var out = [], seen = {};
-    var els = [];
+  function volts(v) { return Math.max(-1000000, Math.min(1000000, round(v))); }
+
+  // The labelled nodes, each name once.
+  function labelled() {
+    var out = [], seen = Object.create(null), els = [];
     try { els = sim.getElements() || []; } catch (e) { return out; }
     for (var i = 0; i < els.length && out.length < MAX_NODES; i++) {
       var el = els[i];
       try {
         if (el.getType() !== "LabeledNodeElm") continue;
-        var name = String(el.getLabelName() || "").slice(0, 24);
-        var v = el.getVoltage(0);
+        var name = String(el.getLabelName() || "").slice(0, 24), v = el.getVoltage(0);
         if (!name || seen[name] || typeof v !== "number" || !isFinite(v)) continue;
         seen[name] = true;
-        out.push({ name: name, volts: Math.max(-1000000, Math.min(1000000, round(v))) });
+        out.push({ name: name, el: el, v: v });
       } catch (e) { /* an element without those methods is skipped */ }
     }
     return out;
+  }
+
+  function nodes() {
+    return labelled().map(function (n) {
+      var out = { name: n.name, volts: volts(n.v) };
+      var r = range && range.nodes.filter(function (x) { return x.name === n.name; })[0];
+      if (!r || r.all.min > r.all.max) return out;
+      out.min = volts(r.all.min);
+      out.max = volts(r.all.max);
+      if (range.turn > 2 * RANGE_FIRST) { // `prev` no longer holds the start
+        out.recentMin = volts(Math.min(r.prev.min, r.cur.min));
+        out.recentMax = volts(Math.max(r.prev.max, r.cur.max));
+      }
+      return out;
+    });
+  }
+
+  function none() { return { min: Infinity, max: -Infinity }; }
+
+  function widen(part, v) {
+    if (v < part.min) part.min = v;
+    if (v > part.max) part.max = v;
+  }
+
+  function track() {
+    var time = sim.getTime();
+    if (!range || time < range.time) { // the time goes back at Reset
+      range = { time: time, steps: 0, turn: RANGE_FIRST, nodes: labelled().map(function (n) {
+        return { name: n.name, el: n.el, all: none(), cur: none(), prev: none() };
+      }) };
+    }
+    range.time = time;
+    var turn = range.steps === range.turn;
+    if (turn) range.turn *= 2;
+    range.steps++;
+    for (var i = 0; i < range.nodes.length; i++) {
+      var n = range.nodes[i], v = n.el.getVoltage(0);
+      if (turn) { n.prev = n.cur; n.cur = none(); }
+      if (typeof v !== "number" || !isFinite(v)) continue;
+      widen(n.all, v);
+      widen(n.cur, v);
+    }
   }
 
   // CircuitJS1 stops by itself on an error, for example a circuit it cannot solve, and then refuses to run. The voltages it
@@ -192,8 +241,12 @@
   // CircuitJS1 hooks (documented in its js-interface.html). It analyzes a circuit only while running, so an edit made
   // while stopped calls none of these except onupdate.
   function watchSteps() {
-    sim.onanalyze = function () { stepped = false; analyzed = true; };
-    sim.ontimestep = function () { stepped = true; solvedText = null; };
+    sim.onanalyze = function () { stepped = false; analyzed = true; range = null; };
+    sim.ontimestep = function () {
+      stepped = true;
+      solvedText = null;
+      try { track(); } catch (e) { range = null; } // never stop the simulation for this
+    };
     sim.onupdate = function () {
       if (sim.isRunning()) errorStop = false;
       else if (stopMessage()) errorStop = true;
