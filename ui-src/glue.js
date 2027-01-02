@@ -7,6 +7,8 @@
   "use strict";
   var MAX_TEXT = 20000;        // the model's limit for `text`
   var MAX_NODES = 16;          // the model's limit for `report.nodes`
+  var MAX_LINES = 8;           // the model's limits for `report.problemLines`
+  var MAX_LINE = 120;
   var CHECK_MS = 3000;         // how often the frame looks for an edit
   var RUNNING_REPORT_MS = 30000; // while running and unedited, refresh the report at most this often
   var FIRST_REPORT_MS = 5000;  // a circuit without a report gets its first one after this long, because an assistant is likely waiting for it
@@ -35,6 +37,10 @@
   // The export also holds simulation state (a capacitor's voltage, a gate's output), so while running its text changes without an
   // edit. CircuitJS1 analyzes the circuit again after an edit and not for such a change, which tells the two apart.
   var analyzed = false;        // analyzed since the last load or report
+
+  // After an error CircuitJS1 stays stopped, also when another circuit is loaded: without a restart the corrected circuit would never run.
+  var errorStop = false;       // stopped by an error, not by the person
+  var resume = false;          // start the circuit just loaded, because an error had stopped the one before
 
   function note(text, kind) {
     var el = document.getElementById("est-note");
@@ -67,6 +73,8 @@
       return;
     }
     loading = true;
+    resume = !sim.isRunning() && (errorStop || !!stopMessage());
+    errorStop = false;
     firstReport = !data.report;
     loadedText = data.text;
     baseline = null;
@@ -90,6 +98,7 @@
     // (an old-format circuit comes back from exportCircuit as XML).
     setTimeout(function () {
       loading = false;
+      restart();
       try { lastKey = keyOf(); baseline = withoutState(sim.exportCircuit()); } catch (e) { lastKey = null; }
       lastRunning = !!sim.isRunning();
       // An error may stop the simulator before this baseline is taken (a reversed polarized capacitor does). It would then look
@@ -98,6 +107,57 @@
       analyzed = false;
       lastReportAt = Date.now();
     }, 500);
+  }
+
+  // The three calls below are added to CircuitJS1 by module.config.mjs; a build without them reports nothing here.
+  function stopMessage() {
+    try { return sim.getStopMessage ? sim.getStopMessage() : null; } catch (e) { return null; }
+  }
+
+  // CircuitJS1 clears the message when it draws the new circuit, and runs only after that; tried again at every check until then.
+  function restart() {
+    if (!resume) return;
+    sim.setSimRunning(true);
+    if (sim.isRunning()) resume = false;
+  }
+
+  // Lines of the stored text the simulator left out, and lines it reads differently than written: a source's waveform it does not know
+  // (it then gives 0 V), a transistor's type, a current source without exactly one value (it takes the first, and 0 as 10 mA), and a
+  // + sign, which separates words in this format ("IN+" becomes "IN"). The first line has no names and is left alone. After an edit the stored text is the simulator's own export, which has none.
+  function problemLines() {
+    var out = [];
+    if (changedHere) return out;
+    try { out = Array.from(sim.getUnreadParts ? sim.getUnreadParts() : []); } catch (e) { out = []; }
+    if (record.format === "circuitjs-text" && loadedText) {
+      loadedText.split(/\r?\n|\r/).forEach(function (line) {
+        var p = line.trim().split(/[ +\t]+/);
+        // These elements have only numbers after the first word; a word there (a unit, or "HZ" copied from a description) silently gives a default value.
+        var word = /^[vRrcliw]$/.test(p[0]) && p.slice(1).some(function (x) { return !isFinite(Number(x)); });
+        if (word || ((p[0] === "v" || p[0] === "R") && !/^[0-7]$/.test(p[6])) || (p[0] === "t" && !/^-?1$/.test(p[6])) ||
+            (p[0] === "i" && (p.length !== 7 || !Number(p[6]))) || (p[0] !== "$" && line.trim().indexOf("+") !== -1)) {
+          if (out.indexOf(line) === -1) out.push(line);
+        }
+      });
+    }
+    return out.slice(0, MAX_LINES).map(function (line) { return String(line).slice(0, MAX_LINE); }).filter(Boolean);
+  }
+
+  // The stored report stays as it is when the panel is closed. An assistant took "running: true" in it for the present, so it says itself how old it is.
+  function asOf(running) {
+    return new Date(Date.now()).toISOString().slice(0, 19) + "Z, last report, not live" + (running ? "; an open panel renews it every 30 s, a closed one never" : "");
+  }
+
+  function reportOf(running, time, current) {
+    var out = { basedOnRevision: revision, running: running, time: time, nodes: current ? nodes() : [], asOf: asOf(running) };
+    var message = running ? null : stopMessage(), lines = problemLines(), bad = [];
+    try { bad = Array.from(sim.getBadConnections ? sim.getBadConnections() : []); } catch (e) { bad = []; }
+    if (message) out.stopReason = String(message).slice(0, MAX_LINE);
+    if (lines.length) out.problemLines = lines;
+    if (bad.length) {
+      out.badConnections = Math.min(bad.length, 1000);
+      out.badConnectionsAt = bad.slice(0, MAX_LINES).map(function (place) { return String(place).slice(0, 24); });
+    }
+    return out;
   }
 
   function round(v) { return Math.round(v * 10000) / 10000; }
@@ -135,6 +195,8 @@
     sim.onanalyze = function () { stepped = false; analyzed = true; };
     sim.ontimestep = function () { stepped = true; solvedText = null; };
     sim.onupdate = function () {
+      if (sim.isRunning()) errorStop = false;
+      else if (stopMessage()) errorStop = true;
       if (!stepped || solvedText !== null || sim.isRunning()) return;
       if (stoppedOnError()) { stepped = false; return; }
       try { solvedText = sim.exportCircuit(); } catch (e) { /* tried again at the next update */ }
@@ -147,6 +209,7 @@
 
   function check() {
     if (!sim || !hasInit || !record || loading || revision === null) return;
+    restart();
     var text, running, key;
     try { text = sim.exportCircuit(); running = !!sim.isRunning(); } catch (e) { return; }
     key = text + "|" + (running ? "1" : "0");
@@ -172,7 +235,7 @@
       title: record.title,
       format: changedHere ? "circuitjs-xml" : record.format,
       text: kept,
-      report: { basedOnRevision: revision, running: running, time: time, nodes: current ? nodes() : [] }
+      report: reportOf(running, time, current)
     });
     voltagesLeftOut = !current;
     firstReport = false;

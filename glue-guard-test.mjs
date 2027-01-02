@@ -16,7 +16,7 @@ function setup() {
     importCircuit(t) { imports.push(t); this.text = t; } };
   const estampes = { on(n, f) { handlers[n] = f; }, ready() {}, report(d) { reports.push(d); } };
   const window = {};
-  const ctx = { window, estampes, document: { getElementById: () => null }, Date: { now: () => now },
+  const ctx = { window, estampes, document: { getElementById: () => null }, Date: class extends Date { static now() { return now; } },
     setInterval: (f) => { tick = f; }, setTimeout: (f, ms) => timers.push(f), Math, Number, String, isFinite };
   vm.runInNewContext(src, ctx);
   window.oncircuitjsloaded(sim);
@@ -273,6 +273,72 @@ test("a circuit an importCircuit promise refuses: said in the panel, no unhandle
   h.handlers.init({ revision: 1, data: without("A") }); assert.equal(typeof refused, "function"); refused(new Error("x"));
   h.frame(true, 5); h.flush(); h.check(6000); h.check(31000); assert.equal(h.reports.length, 0); // no voltages of another circuit
   h.sim.text = "drawn"; h.frame(true); h.check(); assert.equal(h.reports.at(-1).text, "drawn");
+});
+
+// The three calls module.config.mjs adds to CircuitJS1. `halt` stops as the simulator does on an error: it then refuses to run until it has drawn another circuit.
+const withProblems = (data, parts = [], bad = 0) => { const h = setup(); let message = null;
+  Object.assign(h.sim, { getStopMessage: () => message, getUnreadParts: () => parts, getBadConnections: () => Array.from({ length: bad }, (_, i) => i + ", 9"), setSimRunning(on) { if (on && message) return; this.running = on; } });
+  h.halt = (text) => { message = text; h.sim.running = false; h.sim.onupdate(h.sim); }; h.drawn = () => { message = null; h.sim.onupdate(h.sim); };
+  h.handlers.init({ revision: 1, data }); h.frame(true, 5); h.flush(); return h; };
+const text = (lines) => ({ title: "T", format: "circuitjs-text", text: lines });
+const last = (h) => JSON.parse(JSON.stringify(h.reports.at(-1).report));
+
+test("a sound circuit: the report has none of the problem fields", () => {
+  const h = withProblems(text("$ 1\nv 0 0 0 9 0 0 40 5 0 0 0.5\nt 1 1 2 1 0 -1 0 0 100 default")); h.check(6000);
+  assert.deepEqual(Object.keys(last(h)), ["basedOnRevision", "running", "time", "nodes", "asOf"]);
+});
+
+test("lines left out, a source and a transistor with an unknown type, and bad connections are reported", () => {
+  const v = "v 0 0 0 9 0 60 12 0 0 0.5", q = "t 1 1 2 1 0 0 0 0 100 default";
+  const h = withProblems(text(["$ 1", v, q, "10 1 1 2 2 0"].join("\r\n")), ["10 1 1 2 2 0"], 3); h.check(6000);
+  assert.deepEqual(last(h).problemLines, ["10 1 1 2 2 0", v, q]); assert.equal(last(h).badConnections, 3); assert.deepEqual(last(h).badConnectionsAt, ["0, 9", "1, 9", "2, 9"]);
+});
+
+test("the problem fields stay inside the model's limits", () => {
+  const h = withProblems(text("x"), Array.from({ length: 30 }, (_, i) => i + "y".repeat(500)), 99999); h.check(6000);
+  assert.equal(last(h).problemLines.length, 8); assert.equal(last(h).problemLines[0].length, 120); assert.equal(last(h).badConnections, 1000); assert.equal(last(h).badConnectionsAt.length, 8);
+});
+
+test("after the person's edit the left-out lines are gone from the stored text, and from the report", () => {
+  const h = withProblems(text("10 1"), ["10 1"]); h.sim.text = "<cir/>"; h.frame(true); h.check(); assert.equal(last(h).problemLines, undefined);
+});
+
+test("an error: the report says why it stopped, and Stop by the person gives no reason", () => {
+  const h = withProblems(text("A")); h.halt("max current exceeded"); h.check(); assert.equal(last(h).stopReason, "max current exceeded"); assert.deepEqual(last(h).nodes, []);
+  const p = withProblems(text("A")); p.sim.running = false; p.frame(); p.check(); assert.equal(last(p).running, false); assert.equal(last(p).stopReason, undefined);
+});
+
+test("stopped by an error, then the assistant saves another circuit: it runs and is reported", () => {
+  const h = withProblems(text("A")); h.halt("x"); h.check(); h.reports.length = 0;
+  h.handlers.changed({ revision: 3, own: false, data: text("B") }); h.flush(); assert.equal(h.sim.running, false); // not drawn yet: refused
+  h.drawn(); h.check(); assert.equal(h.sim.running, true); h.frame(true, 7); h.check(6000); assert.deepEqual(volts(h), [7]); assert.equal(last(h).basedOnRevision, 3);
+});
+
+test("the next circuit fails as well: stopped once more, not restarted over and over", () => {
+  const h = withProblems(text("A")); h.halt("x"); h.handlers.changed({ revision: 3, own: false, data: text("B") }); h.drawn(); h.flush(); assert.equal(h.sim.running, true);
+  h.halt("y"); let starts = 0; const run = h.sim.setSimRunning; h.sim.setSimRunning = function (on) { run.call(this, on); if (on && this.running) starts++; };
+  for (let i = 0; i < 5; i++) h.check(); assert.equal(starts, 0); assert.equal(last(h).stopReason, "y");
+});
+
+test("stopped by the person, then another circuit: it stays stopped", () => {
+  const h = withProblems(text("A")); h.sim.running = false; h.frame(); h.check();
+  h.handlers.changed({ revision: 3, own: false, data: text("B") }); h.drawn(); h.flush(); h.check(); assert.equal(h.sim.running, false);
+});
+
+test("lines read differently than written: a current source without exactly one value, and a + sign outside the first line", () => {
+  const bad = ["i 0 0 0 9 0 0 40 0.005 0 0 0.5", "i 0 0 0 9 0", "i 0 0 0 9 0 0", "207 1 1 2 1 4 IN+", "r 0 0 9 0 0 1e+3", "v 0 0 0 9 0 2 HZ 5 0 0 0.5", "r 0 0 9 0 0 1k", "c 0 0 9 0 0 10uF 0 0"];
+  const h = withProblems(text(["$ 1 1e+0", "i 0 0 0 9 0 0.005", "207 1 1 2 1 4 IN", "r 0 0 9 0 0 1e-3", "162 1 1 2 2 2 default-led 1 0 0 0.01", ...bad].join("\n"))); h.check(6000);
+  assert.deepEqual(last(h).problemLines, bad);
+});
+
+test("XML keeps a + sign: not reported", () => {
+  const h = withProblems({ ...text("x"), format: "circuitjs-xml", text: '<cir><ln x="1 1 2 1" te="IN+"/></cir>' }); h.check(6000); assert.equal(last(h).problemLines, undefined);
+});
+
+test("every report says when it was made, and only a running one says it is renewed", () => {
+  const h = withProblems(text("A")); h.check(6000); const a = last(h).asOf; h.check(31000); const b = last(h).asOf;
+  assert.match(a, /^1970-01-01T00:16:\d\dZ, last report, not live; an open panel/); assert.notEqual(a, b); assert.ok(a.length <= 120);
+  h.sim.running = false; h.frame(); h.check(); assert.match(last(h).asOf, /^1970-01-01T00:17:\d\dZ, last report, not live$/);
 });
 
 for (const [s, n] of results) console.log(s, n);

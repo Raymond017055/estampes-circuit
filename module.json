@@ -5,7 +5,7 @@
   "nameI18n": {
     "zh-TW": "電路模擬器"
   },
-  "description": "Keeps circuits as module data and shows them in CircuitJS1 (GPL-2.0, built without its KiCad and SPICE export) inside a sandboxed frame. The person edits and runs the circuit in the view; the assistant reads it, and the last simulator report, with read_module_data. An empty nodes list means no labelled nodes, an edit not simulated yet, or a simulator error.",
+  "description": "Keeps circuits as module data and shows them in CircuitJS1 (GPL-2.0, built without its KiCad and SPICE export) inside a sandboxed frame. The person edits and runs the circuit in the view; the assistant reads it, and the last report (not live, see asOf), with read_module_data. An empty nodes list means no labelled nodes, an edit not simulated yet, or a simulator error (see stopReason).",
   "version": "0.1.8",
   "publisher": {
     "name": "Raymond017055",
@@ -101,7 +101,28 @@
                     }
                   }
                 }
-              }
+              },
+              "asOf": { "type": "string", "maxLength": 120, "description": "When this report was made. Nothing updates it after the panel is closed, so running: true does not mean that it still runs now." },
+              "stopReason": {
+                "type": "string",
+                "maxLength": 120,
+                "description": "Why the simulator stopped by itself. Correct the circuit; do not just wait."
+              },
+              "problemLines": {
+                "type": "array",
+                "maxItems": 8,
+                "items": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "description": "Lines of the circuit the simulator left out, or reads differently than written: an unknown source or transistor type, a current source without exactly one value, a word where a number belongs, a + sign. The voltages are then of another circuit."
+              },
+              "badConnections": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1000,
+                "description": "How many places have an element end on a wire or element it is not joined to."
+              }, "badConnectionsAt": { "type": "array", "maxItems": 8, "items": { "type": "string", "maxLength": 24 }, "description": "Those places as x, y. To join an end to the middle of a wire, split that wire in two there." }
             }
           }
         }
@@ -112,7 +133,17 @@
     {
       "id": "create_circuit",
       "title": "Create a circuit",
-      "description": "Store a new circuit (CircuitJS1 XML or the older text format). It is simulated only in the panel: open it with manage_surface_panels {action: \"open\", module: \"io.github.raymond017055.circuit\", panel: \"view-circuit-panel\"}. Voltages come about 10 s after it opens: wait 15 s, then read this id with read_module_data (models.get can close the panel). Only labelled nodes (LabeledNodeElm) get voltages.",
+      "keywords": [
+        "oscilloscope",
+        "scope",
+        "waveform",
+        "simulate",
+        "示波器",
+        "波形",
+        "電路",
+        "模擬"
+      ],
+      "description": "Store a new circuit (CircuitJS1 XML or text format). Simulated only in the panel: manage_surface_panels {action: \"open\", module: \"io.github.raymond017055.circuit\", panel: \"view-circuit-panel\", models: {circuit: \"ID\"}} with this id, or it can show another circuit. Wait 15 s, then read this id with read_module_data (models.get can close the panel). Only labelled nodes (LabeledNodeElm) get voltages.",
       "target": "none",
       "needs": [
         "module.storage.write"
@@ -143,7 +174,7 @@
           },
           "text": {
             "type": "string",
-            "description": "DC source: \"v x1 y1 x2 y2 0 0 40 VOLTS 0 0 0.5\". Sine source: \"v x1 y1 x2 y2 0 1 HZ PEAK 0 0 0.5\" (peak, not RMS). (x2, y2) is the + end; the number after VOLTS or PEAK is an offset added to it. Capacitor: \"c x1 y1 x2 y2 0 FARADS 0 0\"; inductor: \"l x1 y1 x2 y2 0 HENRIES 0 0\" (without the last numbers the element is dropped). Op-amp (ideal): \"a x1 y1 x2 y2 0 15 -15\", or XML <a x=\"x1 y1 x2 y2\" f=\"0\" ma=\"15\" mi=\"-15\"/>. (x2, y2) is the output. (x1, y1) is midway between the two inputs and is not a pin: drawn left to right, the - input is at (x1, y1-16) and the + input at (x1, y1+16). LED: \"162 x1 y1 x2 y2 2 default-led 1 0 0 0.01\", or XML <LED x=\"x1 y1 x2 y2\" f=\"0\"/>; \"d\" is an ordinary diode. Wires join only at their ends. Elements the simulator cannot read are left out without an error.",
+            "description": "First line: \"$ 1 STEP 50 50 5 50 5e-11\". STEP is the time step in seconds: 0.0001 for DC, otherwise about 1/200 of the shortest period or time constant, at most 0.001. The panel runs at most about 8000 steps per real second: with a step of 0.000005, one simulated second takes 25 s or more. Tell the user how long a slow circuit takes. Words in capitals below stand for plain numbers, without units or prefixes (1000, not 1k). DC source: \"v x1 y1 x2 y2 0 0 40 VOLTS 0 0 0.5\". Sine source, here 60 Hz and 10 V peak (not RMS): \"v x1 y1 x2 y2 0 1 60 10 0 0 0.5\"; square wave: 2 instead of the 1. (x2, y2) is the + end; the number after the volts is an offset added to it. Current source: \"i x1 y1 x2 y2 0 AMPS\" (only one number after the 0; the current leaves at (x2, y2)). Capacitor: \"c x1 y1 x2 y2 0 FARADS 0 0\"; inductor: \"l x1 y1 x2 y2 0 HENRIES 0 0\" (without the last numbers the element is dropped). Op-amp (ideal): \"a x1 y1 x2 y2 0 15 -15\", or XML <a x=\"x1 y1 x2 y2\" f=\"0\" ma=\"15\" mi=\"-15\"/>. (x2, y2) is the output. (x1, y1) is midway between the two inputs and is not a pin: drawn left to right, the - input is at (x1, y1-16) and the + input at (x1, y1+16). LED: \"162 x1 y1 x2 y2 2 default-led 1 0 0 0.01\", or XML <LED x=\"x1 y1 x2 y2\" f=\"0\"/>; Diode: \"d x1 y1 x2 y2 0\", current flows from (x1, y1) to (x2, y2). Zener: \"z x1 y1 x2 y2 0 VOLTS\"; to regulate, (x2, y2) goes to the + side. NPN: \"t x1 y1 x2 y2 0 1 0 0 100 default\" (PNP: -1 instead of 1); (x1, y1) is the base; drawn left to right, NPN collector (x2, y2-16) and emitter (x2, y2+16), PNP the other way round. NMOS: \"f x1 y1 x2 y2 0 VTH BETA\" (PMOS: 1 instead of 0); (x1, y1) is the gate, the channel is between (x2, y2-16) and (x2, y2+16). Transformer: \"T x1 y1 x2 y2 0 HENRIES RATIO 0 0 0.999\"; primary between (x1, y1) and (x1, y2), secondary between (x2, y1) and (x2, y2), secondary volts = primary volts x RATIO. Gates: \"150 x1 y1 x2 y2 0 2 0 5\" is a 2-input AND (151 NAND, 152 OR, 153 NOR, 154 XOR), 5 V logic; inputs (x1, y1-16) and (x1, y1+16), output (x2, y2). Inverter: \"I x1 y1 x2 y2 0 0.5 5\". D flip-flop: \"155 x y x+96 y 0 0\"; D (x, y), clock (x, y+32), Q (x+96, y), inverted Q (x+96, y+64). 555 timer: \"165 x y x+96 y 6 0\"; discharge (x, y+32), trigger (x, y+96), threshold (x, y+128), Vcc (x+64, y-32), reset (x+128, y+32), output (x+128, y+64), control (x+64, y+160), ground (x+96, y+160). Oscilloscope, drawn under the circuit: after all elements add \"o N 8 0 2 VOLTS 0.1 0\", or XML <o en=\"N\" sp=\"8\" f=\"x2\" p=\"0\"><p v=\"0\" sc=\"VOLTS\"/></o>. N is the position of an element's line, counted from 0 without the $ line; take the 207 line of a node to see that node. VOLTS is the expected peak. 8 is the time scale in steps per pixel: double it to see twice as much time. 0.1 is for currents, not time: leave it. For a second scope beside it, end with 1 instead of 0 (XML: p=\"1\"). The user sees the waveform; the report does not contain it. Write the sums as numbers. Wires join only at their ends: where three or more things meet, end each wire there and start a new one. Elements the simulator cannot read are left out; the report lists them in problemLines. In the text format a + sign separates words: a node named IN+ becomes IN and is joined to another node IN. Use names without +, and 100 instead of 1e+2.",
             "minLength": 1,
             "maxLength": 20000
           }
@@ -172,15 +203,15 @@
           "params": {
             "title": "Voltage divider",
             "format": "circuitjs-text",
-            "text": "$ 1 0.000005 10 50 5 50 5e-11\nv 176 336 176 176 0 0 40 10 0 0 0.5\nr 176 176 336 176 0 1000\nr 336 176 336 336 0 1000\nw 176 336 336 336 0\n207 336 176 416 176 4 OUT\n"
+            "text": "$ 1 0.0001 50 50 5 50 5e-11\nv 176 336 176 176 0 0 40 10 0 0 0.5\nr 176 176 336 176 0 1000\nr 336 176 336 336 0 1000\nw 176 336 336 336 0\n207 336 176 416 176 4 OUT\n"
           }
         },
         {
-          "description": "An inverting amplifier, gain -2: the op-amp - input is at (208, 80), + at (208, 112), output at (352, 96)",
+          "description": "An inverting amplifier, gain -2, 50 Hz sine input: the op-amp - input is at (208, 80), + at (208, 112), output at (352, 96); two oscilloscopes show in (element 9, counted from 0) and out (element 10)",
           "params": {
             "title": "Inverting amplifier",
             "format": "circuitjs-text",
-            "text": "$ 1 0.000005 10 50 5 50 5e-11\nv 64 208 64 80 0 0 40 1 0 0 0.5\nr 64 80 208 80 0 10000\na 208 96 352 96 0 15 -15\nw 208 80 208 32 0\nr 208 32 352 32 0 20000\nw 352 32 352 96 0\nw 208 112 208 208 0\nw 64 208 208 208 0\ng 208 208 208 240 0 0\n207 352 96 400 96 4 out\n"
+            "text": "$ 1 0.0001 50 50 5 50 5e-11\nv 64 208 64 80 0 1 50 1 0 0 0.5\nr 64 80 208 80 0 10000\na 208 96 352 96 0 15 -15\nw 208 80 208 32 0\nr 208 32 352 32 0 20000\nw 352 32 352 96 0\nw 208 112 208 208 0\nw 64 208 208 208 0\ng 208 208 208 240 0 0\n207 64 80 64 32 4 in\n207 352 96 400 96 4 out\no 9 8 0 2 1 0.1 0\no 10 8 0 2 2 0.1 1\n"
           }
         },
         {
@@ -188,7 +219,31 @@
           "params": {
             "title": "LED and resistor",
             "format": "circuitjs-text",
-            "text": "$ 1 0.000005 10 50 5 50 5e-11\nv 64 208 64 80 0 0 40 5 0 0 0.5\nr 64 80 208 80 0 330\n162 208 80 208 208 2 default-led 1 0 0 0.01\nw 64 208 208 208 0\ng 208 208 208 240 0 0\n207 208 80 256 80 4 led\n"
+            "text": "$ 1 0.0001 50 50 5 50 5e-11\nv 64 208 64 80 0 0 40 5 0 0 0.5\nr 64 80 208 80 0 330\n162 208 80 208 208 2 default-led 1 0 0 0.01\nw 64 208 208 208 0\ng 208 208 208 240 0 0\n207 208 80 256 80 4 led\n"
+          }
+        },
+        {
+          "description": "A 5.1 V zener regulator from 12 V",
+          "params": {
+            "title": "Zener regulator",
+            "format": "circuitjs-text",
+            "text": "$ 1 0.0001 50 50 5 50 5e-11\nv 64 208 64 80 0 0 40 12 0 0 0.5\nr 64 80 208 80 0 100\nz 208 208 208 80 0 5.1\nw 208 80 304 80 0\nr 304 80 304 208 0 100\nw 64 208 208 208 0\nw 208 208 304 208 0\ng 208 208 208 240 0 0\n207 304 80 352 80 4 OUT\n"
+          }
+        },
+        {
+          "description": "An NPN common-emitter stage: base (208, 192), collector (256, 176), emitter (256, 208)",
+          "params": {
+            "title": "NPN stage",
+            "format": "circuitjs-text",
+            "text": "$ 1 0.0001 50 50 5 50 5e-11\nv 64 304 64 64 0 0 40 12 0 0 0.5\nw 64 64 160 64 0\nw 160 64 256 64 0\nr 160 64 160 192 0 82000\nr 160 192 160 304 0 15000\nw 160 192 208 192 0\nt 208 192 256 192 0 1 0 0 100 default\nr 256 64 256 176 0 5600\nr 256 208 256 304 0 1000\nw 64 304 160 304 0\nw 160 304 256 304 0\ng 160 304 160 336 0 0\n207 256 176 304 176 4 VC\n207 160 192 112 192 4 VB\n207 256 208 304 208 4 VE\n"
+          }
+        },
+        {
+          "description": "A half adder with A = 1 and B = 1: XOR gives SUM, AND gives CARRY",
+          "params": {
+            "title": "Half adder",
+            "format": "circuitjs-text",
+            "text": "$ 1 0.0001 50 50 5 50 5e-11\nv 64 304 64 96 0 0 40 5 0 0 0.5\ng 64 304 64 336 0 0\nw 64 96 208 96 0\nw 64 96 64 64 0\nw 64 64 160 64 0\nw 160 64 160 128 0\nw 160 128 208 128 0\n154 208 112 320 112 0 2 0 5\nw 208 96 208 64 0\nw 208 64 352 64 0\nw 352 64 352 208 0\nw 352 208 352 224 0\nw 208 128 208 256 0\nw 208 256 352 256 0\n150 352 240 464 240 0 2 0 5\n207 320 112 368 112 4 SUM\n207 464 240 512 240 4 CARRY\n"
           }
         }
       ],
@@ -200,14 +255,14 @@
         },
         "reliability": {
           "kind": "exact",
-          "note": "Stores the text as given; it does not check that the circuit is valid CircuitJS1, and the simulator may give voltages for a wrong circuit (two sources in parallel) without a warning. No report means the panel has not reported on this circuit yet: open the panel, or wait and read again."
+          "note": "Stores the text as given; it does not check the circuit, and the simulator may give voltages for a wrong one without a warning. Check stopReason, problemLines and badConnections in the report. No report yet: open the panel, or wait and read again. Full (64)? Ask which to replace with save_circuit."
         }
       }
     },
     {
       "id": "create_rc_lowpass",
       "title": "Create an RC low-pass",
-      "description": "Store a new RC low-pass circuit: a 5 V DC source, the resistor and the capacitor, labelled OUT. Also returns the circuit text, as a step of a flow. It is simulated only in the panel: open it with manage_surface_panels {action: \"open\", module: \"io.github.raymond017055.circuit\", panel: \"view-circuit-panel\"}, wait 15 s, then read this id with read_module_data (models.get can close the panel).",
+      "description": "Store a new RC low-pass: 5 V DC, R and C, labelled OUT. Returns the circuit text too, for a flow. Simulated only in the panel: manage_surface_panels {action: \"open\", module: \"io.github.raymond017055.circuit\", panel: \"view-circuit-panel\", models: {circuit: \"ID\"}} with this id, or it can show another circuit. Wait 15 s, then read this id with read_module_data (models.get can close the panel).",
       "target": "none",
       "needs": [
         "module.storage.write"
@@ -377,7 +432,7 @@
     {
       "id": "save_circuit",
       "title": "Replace a circuit",
-      "description": "Replace the stored circuit text and title, given the revision you read with read_module_data. Clears the last report. New voltages come only from the panel: open it with manage_surface_panels {action: \"open\", module: \"io.github.raymond017055.circuit\", panel: \"view-circuit-panel\"}, wait 15 s, then read this id with read_module_data. A stale revision is a conflict: read again and retry.",
+      "description": "Replace the stored text and title, given the revision read with read_module_data. Clears the report. New voltages need the panel: manage_surface_panels {action: \"open\", module: \"io.github.raymond017055.circuit\", panel: \"view-circuit-panel\", models: {circuit: \"ID\"}} with this id, or it can show another circuit. Wait 15 s, then read this id again. Stale revision: read again and retry.",
       "target": "none",
       "needs": [
         "module.storage.write"
@@ -456,7 +511,7 @@
             "revision": 1,
             "title": "x",
             "format": "circuitjs-text",
-            "text": "$ 1 0.000005 10 50 5 50 5e-11\n"
+            "text": "$ 1 0.0001 50 50 5 50 5e-11\n"
           }
         }
       ],
@@ -574,7 +629,28 @@
                         }
                       }
                     }
-                  }
+                  },
+                  "asOf": { "type": "string", "maxLength": 120, "description": "When this report was made. Nothing updates it after the panel is closed, so running: true does not mean that it still runs now." },
+                  "stopReason": {
+                    "type": "string",
+                    "maxLength": 120,
+                    "description": "Why the simulator stopped by itself. Correct the circuit; do not just wait."
+                  },
+                  "problemLines": {
+                    "type": "array",
+                    "maxItems": 8,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 120
+                    },
+                    "description": "Lines of the circuit the simulator left out, or reads differently than written: an unknown source or transistor type, a current source without exactly one value, a word where a number belongs, a + sign. The voltages are then of another circuit."
+                  },
+                  "badConnections": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 1000,
+                    "description": "How many places have an element end on a wire or element it is not joined to."
+                  }, "badConnectionsAt": { "type": "array", "maxItems": 8, "items": { "type": "string", "maxLength": 24 }, "description": "Those places as x, y. To join an end to the middle of a wire, split that wire in two there." }
                 }
               }
             }
@@ -604,7 +680,7 @@
             "data": {
               "title": "x",
               "format": "circuitjs-text",
-              "text": "$ 1 0.000005 10 50 5 50 5e-11\n",
+              "text": "$ 1 0.0001 50 50 5 50 5e-11\n",
               "report": {
                 "basedOnRevision": 1,
                 "running": true,
@@ -628,7 +704,7 @@
         },
         "reliability": {
           "kind": "exact",
-          "note": "Stores what the simulator reported; values are only as fresh as the last report. After an edit while stopped, or when the simulator stopped on an error, nodes is empty until the simulation runs again."
+          "note": "Values are only as fresh as the last report (asOf). After an edit while stopped, or when the simulator stopped on an error, nodes is empty until the simulation runs again; stopReason says what the error was."
         }
       }
     }
