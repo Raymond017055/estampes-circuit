@@ -1,7 +1,7 @@
-// Builds the ui/ files of the circuit module from an unmodified CircuitJS1 build (pfalstad/circuitjs1, ts/dist).
+// Builds the ui/ files of the circuit module from a CircuitJS1 build made with module.config.mjs (pfalstad/circuitjs1, ts/dist).
 // Usage: node build.mjs <circuitjs1 ts/dist folder> <out folder>
 // Output: <out>/ui/index.html, one file with everything in it: Estampes fetches every file of a view in separate calls, one after another, so fewer
-// files open faster. The CircuitJS1 code is copied as is (GPL-2.0);
+// files open faster. The CircuitJS1 code is copied as built (GPL-2.0);
 // only its CSS is changed: the icon font and the menu image are put inline as data: URLs, because the frame loads nothing from a URL.
 import { readFile, writeFile, mkdir, readdir } from "node:fs/promises";
 import { join, dirname } from "node:path";

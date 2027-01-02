@@ -7,7 +7,7 @@ import { join } from "node:path";
 const [dir, circuit, port = "8796"] = process.argv.slice(2);
 const data = { title: "T", format: "circuitjs-text", text: readFileSync(circuit, "utf8") };
 const fake = `<script>window.__reports=[];window.__h={};window.estampes={on:(n,f)=>{__h[n]=f},ready:()=>setTimeout(()=>__h.init({revision:1,data:${JSON.stringify(data).replaceAll("<", "\\u003c")}}),0),
-report:(d)=>__reports.push({at:Date.now(),text:d.text,R:[...d.text.matchAll(/<r [^>]*\\br="([^"]+)"/g)].map(m=>m[1]).join("/"),running:d.report.running,time:d.report.time,nodes:d.report.nodes})};</script>`;
+report:(d)=>__reports.push({at:Date.now(),text:d.text,R:[...d.text.matchAll(/<r [^>]*\\br="([^"]+)"/g)].map(m=>m[1]).join("/"),running:d.report.running,time:d.report.time,nodes:d.report.nodes,stopReason:d.report.stopReason,problemLines:d.report.problemLines,badConnections:d.report.badConnections})};</script>`;
 const type = { html: "text/html; charset=utf-8", js: "text/javascript; charset=utf-8", css: "text/css; charset=utf-8" };
 createServer((req, res) => {
   const name = { "/": "index.html", "/glue.js": "glue.js", "/circuitjs.js": "circuitjs.js", "/circuitjs.css": "circuitjs.css", "/ui/glue.js": "glue.js", "/ui/circuitjs.js": "circuitjs.js", "/ui/circuitjs.css": "circuitjs.css" }[req.url.split("?")[0]];
