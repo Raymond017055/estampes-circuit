@@ -9,7 +9,7 @@ A third-party [Estampes](https://github.com/Curium-3391/Estampes) module that ke
 | | |
 | --- | --- |
 | Module id | `io.github.raymond017055.circuit` |
-| Version | 0.1.8 |
+| Version | 0.1.9 |
 | Schema | `estampes.module/2`, one `sandboxed-web` view |
 | Permissions | `module.storage.write`, `ui.sandboxed-frame` |
 | Network | none (the frame loads nothing from a URL) |
@@ -17,12 +17,13 @@ A third-party [Estampes](https://github.com/Curium-3391/Estampes) module that ke
 
 ## How it works
 
-- A model `circuit` stores `title`, the circuit `text` (CircuitJS1 XML or the older text format, up to 20,000 characters) and a small `report` from the simulator (running, time, labelled node voltages, when it was made, and problems the simulator found). Up to 64 circuits are kept, the most Estampes allows.
+- A model `circuit` stores `title`, the circuit `text` (CircuitJS1 XML or the older text format, up to 20,000 characters) and a small `report` from the simulator (running, time, labelled node voltages with their lowest and highest values, when it was made, and problems the simulator found). Up to 64 circuits are kept, the most Estampes allows.
 - Capabilities: `create_circuit`, `create_rc_lowpass` (an RC low-pass from a resistance and a capacitance), `save_circuit` (store a new version) and a view `view-circuit-panel`.
 - `ui-src/glue.js` connects CircuitJS1 to the Estampes view channel (`estampes.ui/1`). It loads the stored circuit into the simulator, stores the circuit again once the person has edited it (until then the stored text stays as it was written, also a line the simulator cannot read), sends the first report of a new circuit after about 5 s of running, and then refreshes it about every 30 s.
 - `ui-src/offline.js` answers what CircuitJS1 asks for at startup and cannot get in a panel without network: its translated texts (the panel is in English), its list of examples and its side panel and About frames. Nothing is sent, and the sandbox is unchanged. "Import From Dropbox" and "Export As Link" are hidden because they cannot work there.
 - `module.config.mjs` (by izbrad) builds CircuitJS1 as one script and leaves out its KiCad, SPICE and ZIP export, with their menu commands: with them the panel is over the size Estampes allows. Nothing else in CircuitJS1 is changed.
 - An empty `nodes` list in the report means there are no labelled nodes, the circuit was edited and not simulated since, or the simulator stopped on an error. It never carries voltages of an older circuit.
+- For each labelled node, `volts` is the voltage at `time` only. `min` and `max` are the lowest and highest since the circuit was loaded, changed or reset, so an overshoot at the start shows there. `recentMin` and `recentMax` leave the start out and cover about the last half of that time, for a settled amplitude or ripple; they are missing until 129 time steps have run. One sample is taken per time step, so a peak shorter than that is not seen.
 - The report is the last one, not live: closing the panel does not change it, so `running: true` can be old. `asOf` says when it was made.
 
 ### In a flow
@@ -33,8 +34,8 @@ A third-party [Estampes](https://github.com/Curium-3391/Estampes) module that ke
 
 No build needed. Your Estampes must be running.
 
-1. Download these two files from the [0.1.8 release](https://github.com/Raymond017055/estampes-circuit/releases/tag/v0.1.8):
-   - `io.github.raymond017055.circuit-0.1.8.estpkg.json` (the module)
+1. Download these two files from the [0.1.9 release](https://github.com/Raymond017055/estampes-circuit/releases/tag/v0.1.9):
+   - `io.github.raymond017055.circuit-0.1.9.estpkg.json` (the module)
    - `raymond017055.public.pem` (the key to check it with)
 2. Open a terminal in the folder with the two files and run the commands below.
 3. Open the Estampes Store and install the circuit simulator. The Store shows an `approve` command; run it, then press Confirm. Enable the module the same way.
@@ -45,12 +46,12 @@ No build needed. Your Estampes must be running.
 The same commands work in PowerShell and in a macOS or Linux terminal:
 
 ```sh
-docker cp io.github.raymond017055.circuit-0.1.8.estpkg.json estampes:/data/modules/inbox/
+docker cp io.github.raymond017055.circuit-0.1.9.estpkg.json estampes:/data/modules/inbox/
 docker cp raymond017055.public.pem estampes:/data/
 docker exec estampes node scripts/estampes-module.js trust raymond017055 /data/raymond017055.public.pem Raymond017055 io.github.raymond017055
 ```
 
-`estampes` is the container name that Estampes' `compose.yaml` sets. If yours is different, `docker ps` shows it. To check the result, run `docker exec estampes node scripts/estampes-module.js inbox`; it should say `ok   io.github.raymond017055.circuit 0.1.8 signed by Raymond017055`.
+`estampes` is the container name that Estampes' `compose.yaml` sets. If yours is different, `docker ps` shows it. To check the result, run `docker exec estampes node scripts/estampes-module.js inbox`; it should say `ok   io.github.raymond017055.circuit 0.1.9 signed by Raymond017055`.
 
 ### Without Docker (Linux, WSL)
 
@@ -58,12 +59,12 @@ In the Estampes folder, with the two files in it and `ESTAMPES_STORAGE_DIR` set 
 
 ```sh
 node scripts/estampes-module.js trust raymond017055 raymond017055.public.pem Raymond017055 io.github.raymond017055
-node scripts/estampes-module.js copy io.github.raymond017055.circuit-0.1.8.estpkg.json
+node scripts/estampes-module.js copy io.github.raymond017055.circuit-0.1.9.estpkg.json
 ```
 
 **Checked (2026-12-16, version 0.1.6):** in new containers of the official images `0.20.1` and `edge` (85bd075), and on a new server without Docker: install, enable, create and read a circuit, and open the panel. The Docker runs were on Linux (WSL2), not yet from Windows PowerShell or on a Mac. The Store steps were done with the same calls the Store makes, not by pressing its buttons.
 
-Versions 0.1.7 and 0.1.8 need Estampes 0.21.0 or newer. On 0.20.1, use module version 0.1.6 (there the toolbar icons of the panel are blank).
+Versions 0.1.7 to 0.1.9 need Estampes 0.21.0 or newer. On 0.20.1, use module version 0.1.6 (there the toolbar icons of the panel are blank).
 
 ## Build from source
 
@@ -96,7 +97,7 @@ node $E pack build/circuit/module.json --out circuit.estpkg.json --key keys/myke
   --file ui/index.html=build/circuit/ui/index.html
 node $E trust mykey keys/mykey.public.pem "My local build" io.github.raymond017055
 node $E copy circuit.estpkg.json          # into the server's inbox
-node $E inbox                             # should list: ok io.github.raymond017055.circuit 0.1.8 signed by My local build
+node $E inbox                             # should list: ok io.github.raymond017055.circuit 0.1.9 signed by My local build
 ```
 
 **Checked from a clean start (2026-12-15, version 0.1.5, which had four `ui/` files):** in a new empty folder, with Node 22 and a fresh clone of Estampes `d23a798`, the build commands gave files byte-for-byte equal to the tested 0.1.5; the install commands put it in the inbox, install and enable passed, and `create_circuit` and `models.get` worked. The Store steps were done with the same calls the Store makes, not by pressing its buttons, and the panel was not opened in that run (it was checked on the five hosts below).
@@ -135,6 +136,8 @@ Version 0.1.8 (2026-12-30) uses CircuitJS1 5.1.0ts (`3e80ff7`; 0.1.5 to 0.1.7 us
 Added to 0.1.8 on 2027-01-02: the report now says why the simulator stopped (`stopReason`), which lines it could not use (`problemLines`) and how many connections are bad (`badConnections`); a circuit saved after such a stop runs by itself, which it did not before; and the `create_circuit` text says how to write a diode, a zener, a transistor and logic gates. Checked locally with 20 circuits in the real simulator, and in RiskChat with a scripted agent on Estampes 0.22.0, also after an update from 0.1.7 (signed with a throwaway key), which kept the one stored circuit unchanged.
 
 Also added on 2027-01-02, after a trial with RiskChat, Sirius 0.5.0.1 and the model `meta/muse-ember-1.1`: the time of the report (`asOf`); warnings for a current source without exactly one value, for a word where a number belongs, for a `+` sign in the text format, and for ends that meet on the middle of a wire without being joined to it, with their places (`badConnectionsAt`); how to choose the time step; and how to write a current source, MOSFET, transformer, D flip-flop and 555 timer. The examples now use a 0.1 ms step and speed 50, so they run about 100 times as fast. Checked locally in the real simulator, and with an update from 0.1.7 (throwaway key), which kept 42 circuits unchanged. Six questions that had failed in that trial were asked again on Estampes 0.22.0, mostly with the older model `meta/muse-ember`, two to five times each, partly on a build from before the last two changes: the transformer, 555, current source and voltage doubler were right in the last two runs of each, the D flip-flop in two of three, and after the panel was closed the model no longer said that the simulation was still running. All 27 questions of the trial were then asked once more, with the older `meta/muse-ember`, just before the warning for a word in place of a number was added: 20 were answered completely, 4 ran into Sirius's limit of 20 calls and said so, and 3 failed outside this module (the panel kept showing another circuit, which is fixed in Estampes after 0.22.0; an Estampes backup does not contain circuits; one question was only calculated). A later build, whose text also asks the assistant to name the circuit when it opens the panel, was then asked the same 27 questions once with `meta/muse-ember-1.1` on Estampes 0.22.0: 20 were answered completely, 3 ran into the limit of 20 calls and said so, and 4 failed: the panel kept showing another circuit; the panel did not appear beside a picture (both are fixed in Estampes after 0.22.0); the model wired a Schmitt trigger as an amplifier and did not notice; one question was only calculated. On 0.22.0 the model never named the circuit, because the tool has no such parameter there. On unreleased Estampes `8f1b513` it did so 9 times out of 9, and the five questions asked there were right. After those questions, how to open an oscilloscope and search words for it (`oscilloscope`, `示波器`, `波形`) were added to the `create_circuit` text; both formats were checked in the real simulator. `meta/muse-ember-1.1` was asked for a scope three times on Estampes 0.22.0 and all four scopes showed the node that was asked for. The time scale was then changed from 2 to 8 steps per pixel, because RiskChat's narrow panel showed less than one period; that last change was checked only in the simulator. This build was tested in RiskChat.
+
+Version 0.1.9 (2027-01-02) adds the lowest and highest voltage of each labelled node to the report. Checked locally in the real simulator against calculated values: a divider, a 50 Hz sine, the overshoot of a series RLC step (11.6303 V), a 1 kHz RC low-pass (4.2335 V, calculated 4.2337 V) and the ripple of a rectifier; also Reset, Stop and loading another circuit, which start the values over or keep them as described. An update from 0.1.8 (throwaway key) kept 42 circuits unchanged, and 41 of the 43 test circuits matched; the other two have no valid solution. In RiskChat with Sirius 0.5.0.1 and `meta/muse-ember-1.1` on Estampes 0.22.0, three questions about a peak (RLC overshoot, transformer, RC low-pass) were asked once each: all three were right and used the new values. The RLC question had run into the limit of 20 calls before; now it took 10.
 
 ## Known limitations
 
